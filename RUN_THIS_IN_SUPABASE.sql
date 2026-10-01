@@ -18,12 +18,13 @@
 -- Editor, on both existing and fresh projects. It is safe to re-run (every
 -- statement is idempotent: `if not exists`, `drop policy if exists`, etc).
 --
--- Every function body below uses a UNIQUE dollar-quote tag (e.g.
--- $reorder_blocks$ instead of a bare $$). A bare $$ repeated across many
--- functions in one script is a known source of "syntax error near $$;"
--- in some SQL editors/clients if any earlier quote boundary is
--- misread -- unique tags make that class of error structurally
--- impossible, regardless of client quirks.
+-- Every function body below is a plain '...' string literal (internal
+-- single quotes doubled, e.g. ''INSERT'') rather than $$...$$ or a named
+-- $tag$...$tag$ dollar-quote. Some SQL editors' client-side parsers do not
+-- reliably track dollar-quote boundaries across a multi-statement script,
+-- which surfaces as either a misleading "syntax error near $$;" or an
+-- "unterminated dollar-quoted string" that swallows everything after it.
+-- Plain string literals have no such ambiguity in any SQL client.
 --
 -- What this fixes:
 --   1. Tables/columns the client code (api.js) already depends on but that
@@ -142,9 +143,9 @@ returns uuid
 language sql
 security definer
 set search_path = public
-as $find_user_id_by_email$
+as '
   select id from public.profiles where email = p_email limit 1;
-$find_user_id_by_email$;
+';
 
 revoke all on function public.find_user_id_by_email(text) from public;
 grant execute on function public.find_user_id_by_email(text) to authenticated;
@@ -156,10 +157,10 @@ returns table (id uuid, note_id uuid, user_id uuid, role text, created_at timest
 language plpgsql
 security definer
 set search_path = public
-as $get_note_collaborators$
+as '
 begin
   if not (public.is_note_owner(p_note_id, auth.uid()) or public.is_note_collaborator(p_note_id, auth.uid())) then
-    raise exception 'not authorized';
+    raise exception ''not authorized'';
   end if;
 
   return query
@@ -169,7 +170,7 @@ begin
     where nc.note_id = p_note_id
     order by nc.created_at asc;
 end;
-$get_note_collaborators$;
+';
 
 revoke all on function public.get_note_collaborators(uuid) from public;
 grant execute on function public.get_note_collaborators(uuid) to authenticated;
@@ -186,17 +187,17 @@ returns void
 language plpgsql
 security invoker
 set search_path = public
-as $reorder_blocks$
+as '
 declare
   i integer;
 begin
   for i in 1..coalesce(array_length(p_block_ids, 1), 0) loop
     update public.blocks
-    set order_index = i - 1, updated_at = timezone('utc'::text, now())
+    set order_index = i - 1, updated_at = timezone(''utc''::text, now())
     where id = p_block_ids[i] and note_id = p_note_id;
   end loop;
 end;
-$reorder_blocks$;
+';
 
 revoke all on function public.reorder_blocks(uuid, uuid[]) from public;
 grant execute on function public.reorder_blocks(uuid, uuid[]) to authenticated;
@@ -211,16 +212,16 @@ returns trigger
 language plpgsql
 security definer
 set search_path = public
-as $blocks_lock_user_id$
+as '
 begin
-  if tg_op = 'INSERT' then
+  if tg_op = ''INSERT'' then
     new.user_id := auth.uid();
   else
     new.user_id := old.user_id;
   end if;
   return new;
 end;
-$blocks_lock_user_id$;
+';
 
 drop trigger if exists blocks_lock_user_id on public.blocks;
 create trigger blocks_lock_user_id
@@ -261,20 +262,20 @@ create or replace function public.note_id_from_storage_path(object_name text)
 returns uuid
 language plpgsql
 immutable
-as $note_id_from_storage_path$
+as '
 begin
-  return split_part(object_name, '/', 1)::uuid;
+  return split_part(object_name, ''/'', 1)::uuid;
 exception when others then
   return null;
 end;
-$note_id_from_storage_path$;
+';
 
 create or replace function public.can_view_note_image(object_name text)
 returns boolean
 language plpgsql
 security definer
 set search_path = public
-as $can_view_note_image$
+as '
 declare
   nid uuid := public.note_id_from_storage_path(object_name);
 begin
@@ -285,21 +286,21 @@ begin
       and (n.user_id = auth.uid() or n.is_public = true or public.is_note_collaborator(nid, auth.uid()))
   );
 end;
-$can_view_note_image$;
+';
 
 create or replace function public.can_edit_note_image(object_name text)
 returns boolean
 language plpgsql
 security definer
 set search_path = public
-as $can_edit_note_image$
+as '
 declare
   nid uuid := public.note_id_from_storage_path(object_name);
 begin
   if nid is null then return false; end if;
   return public.is_note_owner(nid, auth.uid()) or public.is_note_editor(nid, auth.uid());
 end;
-$can_edit_note_image$;
+';
 
 drop policy if exists "Note image read access" on storage.objects;
 create policy "Note image read access" on storage.objects for select using (
@@ -322,12 +323,13 @@ create policy "Note image delete access" on storage.objects for delete using (
 --    collaboration in NoteEditor.jsx) silently receive nothing.
 -- ============================================================================
 
-do $migrate_realtime$
+do '
 begin
   alter publication supabase_realtime add table public.blocks;
 exception when others then
-  raise notice 'public.blocks may already be in supabase_realtime: %', sqlerrm;
-end $migrate_realtime$;
+  raise notice ''public.blocks may already be in supabase_realtime: %'', sqlerrm;
+end
+';
 
 
 -- ============================================================================
