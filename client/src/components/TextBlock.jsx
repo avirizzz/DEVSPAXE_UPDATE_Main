@@ -1,5 +1,25 @@
 import React, { useRef, useEffect, useState, useCallback } from 'react';
+import DOMPurify from 'dompurify';
 import { Type, Bold, Italic, List, Code, Underline, Link2 } from 'lucide-react';
+
+// Rich text here is raw contentEditable innerHTML, read straight back with
+// innerHTML on render and persisted to Postgres as-is — nothing sanitized
+// either direction. A pasted `<img src=x onerror="...">` (or dragged-and-
+// dropped HTML) runs immediately in this app's origin, and runs again for
+// every later viewer of the note (including collaborators and, if the
+// note is public, anonymous visitors), with access to whatever's in
+// localStorage there — including the Supabase session token.
+//
+// This allowlist only needs to cover what the toolbar below actually
+// produces (bold/italic/underline/code via execCommand, plus the
+// internal-link span insertLink() builds) — everything else, including
+// every event-handler attribute and every tag not listed, is stripped.
+const SANITIZE_CONFIG = {
+  ALLOWED_TAGS: ['b', 'strong', 'i', 'em', 'u', 'code', 'br', 'span', 'div', 'p'],
+  ALLOWED_ATTR: ['class', 'data-note-id', 'data-notebook-id', 'contenteditable'],
+};
+
+const sanitizeHtml = (html) => DOMPurify.sanitize(html || '', SANITIZE_CONFIG);
 
 export default function TextBlock({ block, onUpdate, allNotes = [], onLinkClick, readOnly = false }) {
   const contentRef = useRef(null);
@@ -11,7 +31,7 @@ export default function TextBlock({ block, onUpdate, allNotes = [], onLinkClick,
   useEffect(() => {
     if (contentRef.current) {
       const currentHtml = contentRef.current.innerHTML;
-      const newHtml = block.content?.html ?? block.content?.text ?? '';
+      const newHtml = sanitizeHtml(block.content?.html ?? block.content?.text ?? '');
       if (currentHtml !== newHtml && document.activeElement !== contentRef.current) {
         contentRef.current.innerHTML = newHtml;
       }
@@ -20,9 +40,47 @@ export default function TextBlock({ block, onUpdate, allNotes = [], onLinkClick,
 
   const handleInput = () => {
     if (contentRef.current) {
-      onUpdate({ content: { ...block.content, html: contentRef.current.innerHTML } });
+      const raw = contentRef.current.innerHTML;
+      const clean = sanitizeHtml(raw);
+      if (clean !== raw) {
+        // Something was stripped (most likely a drag-and-drop payload —
+        // paste is handled, and sanitized, before it ever reaches the DOM
+        // by handlePaste below). Resync the visible content to what will
+        // actually be persisted so the editor never silently shows
+        // something different from what's saved.
+        const hadFocus = document.activeElement === contentRef.current;
+        contentRef.current.innerHTML = clean;
+        if (hadFocus) {
+          const range = document.createRange();
+          range.selectNodeContents(contentRef.current);
+          range.collapse(false);
+          const sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }
+      }
+      onUpdate({ content: { ...block.content, html: clean } });
     }
     detectLinkTrigger();
+  };
+
+  // Sanitize pasted content BEFORE it's inserted into the live DOM.
+  // Sanitizing only in handleInput (after the fact) is too late for paste
+  // specifically: the browser inserts and renders pasted HTML as part of
+  // the paste itself, so an `onerror` or similar on a pasted element would
+  // already have fired once, in the pasting user's own session, before any
+  // of our JS gets a chance to run.
+  const handlePaste = (e) => {
+    if (readOnly) return;
+    e.preventDefault();
+    const htmlData = e.clipboardData?.getData('text/html');
+    if (htmlData) {
+      document.execCommand('insertHTML', false, sanitizeHtml(htmlData));
+    } else {
+      const textData = e.clipboardData?.getData('text/plain') || '';
+      document.execCommand('insertText', false, textData);
+    }
+    handleInput();
   };
 
   // Detect [[ trigger
@@ -224,6 +282,7 @@ export default function TextBlock({ block, onUpdate, allNotes = [], onLinkClick,
           contentEditable={!readOnly}
           suppressContentEditableWarning
           onInput={handleInput}
+          onPaste={handlePaste}
           onKeyDown={handleKeyDown}
           onClick={handleClick}
           className={`w-full bg-transparent text-primary-text outline-none px-3 py-2 min-h-[2rem] leading-relaxed cursor-text empty-placeholder ${getTextClass()}`}

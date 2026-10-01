@@ -104,19 +104,50 @@ export default function RoadmapView({ roadmaps = [], setRoadmaps, activeRoadmapI
     }
   }, [activeRoadmapId, roadmaps, filteredRoadmaps, setActiveRoadmapId]);
 
-  // Auto-save to Supabase
+  // Auto-save to Supabase (debounced per edit)
+  const pendingSaveRef = useRef(null); // { roadmapId, nodes, edges, timer }
+
   useEffect(() => {
     if (skipSaveRef.current || !activeRoadmapId) return;
-    
+
     const cleanNodes = nodes.map(n => ({...n, data: { label: n.data.label, isDone: n.data.isDone, topicType: n.data.topicType, linked_note_id: n.data.linked_note_id }}));
+
+    if (pendingSaveRef.current?.timer) clearTimeout(pendingSaveRef.current.timer);
+
     const timer = setTimeout(() => {
+      pendingSaveRef.current = null;
       api.updateRoadmap(activeRoadmapId, cleanNodes, edges).catch(console.error);
       if (setRoadmaps) {
         setRoadmaps(prev => prev.map(r => r.id === activeRoadmapId ? { ...r, nodes: cleanNodes, edges } : r));
       }
     }, 1000);
-    return () => clearTimeout(timer);
+
+    pendingSaveRef.current = { roadmapId: activeRoadmapId, nodes: cleanNodes, edges, timer };
   }, [nodes, edges, activeRoadmapId, setRoadmaps]);
+
+  // Flush a still-pending debounced save immediately when leaving this
+  // roadmap (switching to another one, closing the view, or unmounting) or
+  // closing the tab. Previously, switching roadmaps within the 1s debounce
+  // window silently dropped whatever was just dragged/edited: the effect
+  // above's own cleanup ran on every nodes/edges change (not just a
+  // roadmap switch) and would have fought the debounce if it flushed
+  // directly, so this is a separate effect keyed on activeRoadmapId alone
+  // — its cleanup only fires on an actual switch or unmount.
+  useEffect(() => {
+    const flush = () => {
+      const pending = pendingSaveRef.current;
+      if (pending?.timer) {
+        clearTimeout(pending.timer);
+        pendingSaveRef.current = null;
+        api.updateRoadmap(pending.roadmapId, pending.nodes, pending.edges).catch(console.error);
+      }
+    };
+    window.addEventListener('beforeunload', flush);
+    return () => {
+      window.removeEventListener('beforeunload', flush);
+      flush();
+    };
+  }, [activeRoadmapId]);
 
   const onConnect = useCallback((params) => {
     const newEdges = addEdge({ 

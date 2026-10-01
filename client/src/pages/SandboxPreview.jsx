@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 
 // Hosts the "Pop Out" preview for an HTML/CSS code block in its own tab.
 // This page's own top-level document never runs user code — it only ever
@@ -6,20 +6,18 @@ import React, { useEffect, useState } from 'react';
 // same boundary the inline preview already uses. The HTML comes in via the
 // URL hash fragment, which browsers never send to any server (ours or
 // anyone else's), so no code is transmitted or logged anywhere to get here.
+function readHtmlFromHash() {
+  try {
+    const raw = window.location.hash.slice(1);
+    return raw ? decodeURIComponent(raw) : '';
+  } catch (err) {
+    console.error('Failed to decode preview content:', err);
+    return '';
+  }
+}
+
 export default function SandboxPreview() {
-  const [html, setHtml] = useState(null);
-
-  useEffect(() => {
-    try {
-      const raw = window.location.hash.slice(1);
-      setHtml(raw ? decodeURIComponent(raw) : '');
-    } catch (err) {
-      console.error('Failed to decode preview content:', err);
-      setHtml('');
-    }
-  }, []);
-
-  if (html === null) return null;
+  const [html] = useState(readHtmlFromHash);
 
   if (!html) {
     return (

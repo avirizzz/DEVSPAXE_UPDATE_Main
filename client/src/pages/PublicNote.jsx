@@ -7,6 +7,7 @@ import CodeBlock from '../components/CodeBlock';
 import DiagramBlock from '../components/DiagramBlock';
 import PseudocodeBlock from '../components/PseudocodeBlock';
 import ImageBlock from '../components/ImageBlock';
+import WebProjectBlock from '../components/WebProjectBlock';
 
 export default function PublicNote() {
   const { noteId } = useParams();
@@ -111,6 +112,14 @@ export default function PublicNote() {
                 return (
                   <div key={block.id}>
                     <ImageBlock block={block} readOnly={true} onUpdate={(updates) => handleBlockUpdate(block.id, updates)} />
+                  </div>
+                );
+              }
+
+              if (block.type === 'webproject') {
+                return (
+                  <div key={block.id}>
+                    <WebProjectBlock block={block} readOnly={true} onUpdate={(updates) => handleBlockUpdate(block.id, updates)} />
                   </div>
                 );
               }

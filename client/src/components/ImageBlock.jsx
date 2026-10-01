@@ -1,10 +1,27 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { Upload, Image as ImageIcon, Loader2, AlignLeft, AlignCenter, AlignRight } from 'lucide-react';
 
+const SIGNED_URL_TTL_SECONDS = 60 * 60; // 1 hour; re-signed on every mount/path change
+
+// The note-images bucket is private (see supabase/schema_fixes.sql) —
+// access follows the note's own privacy/collaborator rules rather than
+// every uploaded image being world-readable via a public CDN URL
+// regardless of whether the note itself is private. A note uploaded
+// before this fix stored a full public-bucket URL in content.url; this
+// recovers the underlying path from that legacy URL so existing images
+// don't just start 403ing once the bucket access model changes.
+function extractLegacyPath(publicUrl) {
+  if (!publicUrl) return null;
+  const marker = '/object/public/note-images/';
+  const idx = publicUrl.indexOf(marker);
+  if (idx === -1) return null;
+  return publicUrl.slice(idx + marker.length);
+}
+
 export default function ImageBlock({ block, onUpdate, readOnly = false }) {
   const content = block.content || {};
-  const url = content.url || '';
+  const storedPath = content.path || extractLegacyPath(content.url);
   const align = content.align || 'center';
   const scale = content.scale || 100;
   const caption = content.caption || '';
@@ -12,12 +29,42 @@ export default function ImageBlock({ block, onUpdate, readOnly = false }) {
 
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
+  const [displayUrl, setDisplayUrl] = useState('');
   const fileInputRef = useRef(null);
+
+  // Resolve a short-lived signed URL for display. This also doubles as the
+  // access check: createSignedUrl only succeeds if the caller passes the
+  // bucket's RLS SELECT policy for this path (owner, collaborator, or a
+  // public note), same as any other read of this object would.
+  useEffect(() => {
+    let cancelled = false;
+    if (!storedPath) {
+      setDisplayUrl('');
+      return;
+    }
+    supabase.storage
+      .from('note-images')
+      .createSignedUrl(storedPath, SIGNED_URL_TTL_SECONDS)
+      .then(({ data, error: signError }) => {
+        if (cancelled) return;
+        if (signError) {
+          console.error('Failed to sign image URL:', signError);
+          setDisplayUrl('');
+          return;
+        }
+        setDisplayUrl(data.signedUrl);
+      });
+    return () => { cancelled = true; };
+  }, [storedPath]);
 
   const handleUpload = async (file) => {
     if (!file) return;
     if (!file.type.startsWith('image/')) {
       setError('File must be an image');
+      return;
+    }
+    if (!block.note_id) {
+      setError('Cannot upload: this block is not attached to a note.');
       return;
     }
 
@@ -27,7 +74,11 @@ export default function ImageBlock({ block, onUpdate, readOnly = false }) {
     try {
       const fileExt = file.name.split('.').pop();
       const fileName = `${Math.random().toString(36).substring(2, 15)}_${Date.now()}.${fileExt}`;
-      const filePath = `${fileName}`;
+      // Scoped under the note's id so storage RLS can tell which note an
+      // object belongs to (see can_view_note_image/can_edit_note_image in
+      // supabase/schema_fixes.sql) and so access tracks that note's own
+      // privacy/collaborator settings instead of being bucket-wide.
+      const filePath = `${block.note_id}/${fileName}`;
 
       const { error: uploadError } = await supabase.storage
         .from('note-images')
@@ -35,11 +86,7 @@ export default function ImageBlock({ block, onUpdate, readOnly = false }) {
 
       if (uploadError) throw uploadError;
 
-      const { data } = supabase.storage
-        .from('note-images')
-        .getPublicUrl(filePath);
-
-      onUpdate({ content: { ...content, url: data.publicUrl } });
+      onUpdate({ content: { ...content, path: filePath, url: undefined } });
     } catch (err) {
       console.error('Error uploading image:', err);
       setError(err.message || 'Failed to upload image');
@@ -106,7 +153,12 @@ export default function ImageBlock({ block, onUpdate, readOnly = false }) {
             <Loader2 className="animate-spin" size={24} />
             <span className="text-xs">Uploading image...</span>
           </div>
-        ) : !url ? (
+        ) : storedPath && !displayUrl ? (
+          <div className="flex flex-col items-center gap-2 text-gray-400">
+            <Loader2 className="animate-spin" size={24} />
+            <span className="text-xs">Loading image...</span>
+          </div>
+        ) : !storedPath ? (
           readOnly ? (
             <div className="text-gray-500 text-sm">No image provided</div>
           ) : (
@@ -178,7 +230,7 @@ export default function ImageBlock({ block, onUpdate, readOnly = false }) {
 
             {/* Image */}
             <img 
-              src={url} 
+              src={displayUrl} 
               alt={caption || "User uploaded image"} 
               className="rounded border border-white/10 shadow-lg object-contain transition-all"
               style={{ maxWidth: `${scale}%` }}

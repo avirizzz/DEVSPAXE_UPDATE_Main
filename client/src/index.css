@@ -6,6 +6,10 @@
   font-family: 'Almarai', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', sans-serif;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 :root {
   --app-bg: #000000;
   --sidebar-bg: rgba(10, 10, 10, 0.6);

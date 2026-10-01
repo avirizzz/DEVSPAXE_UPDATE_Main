@@ -3,6 +3,7 @@ import { Settings, User, Palette, Image as ImageIcon, Save, ChevronLeft } from '
 import { motion } from 'framer-motion';
 import { ThemeContext } from '../App';
 import { supabase } from '../lib/supabase';
+import { useDialog } from './DialogProvider';
 
 const THEMES = [
   { id: 'gold', name: 'Gold', color: '#DEDBC8', hex: '222 219 200', secondaryColor: '#D4AF37', secondaryHex: '212 175 55' },
@@ -13,6 +14,7 @@ const THEMES = [
 ];
 
 export default function SettingsView({ session, onClose }) {
+  const { alertAsync } = useDialog();
   const { bgType, setBgType, bgColor, setBgColor } = useContext(ThemeContext);
   const [activeTheme, setActiveTheme] = useState(localStorage.getItem('app_theme') || 'gold');
   const [customColor, setCustomColor] = useState(localStorage.getItem('app_custom_color') || '#ffffff');
@@ -38,11 +40,11 @@ export default function SettingsView({ session, onClose }) {
       if (Object.keys(updates).length > 0) {
         const { error } = await supabase.auth.updateUser(updates);
         if (error) throw error;
-        alert('Profile updated successfully!');
+        await alertAsync('Profile updated', 'Your changes have been saved.');
         setPassword(''); // Clear password field after update
       }
     } catch (error) {
-      alert(error.message);
+      await alertAsync('Update failed', error.message);
     } finally {
       setIsUpdatingProfile(false);
     }

@@ -114,8 +114,8 @@ export default function Landing() {
           {/* Navbar */}
           <div className="absolute top-0 left-0 right-0 flex justify-center z-50">
             <nav className="bg-app-bg rounded-b-2xl md:rounded-b-3xl px-4 py-2 md:px-8 flex items-center gap-3 sm:gap-6 md:gap-12 lg:gap-14">
-              <Link to="/" style={{ color: 'rgba(225, 224, 204, 0.8)' }} className="text-[10px] sm:text-xs md:text-sm hover:text-primary-text transition-colors">Features</Link>
-              <Link to="/" style={{ color: 'rgba(225, 224, 204, 0.8)' }} className="text-[10px] sm:text-xs md:text-sm hover:text-primary-text transition-colors">About</Link>
+              <a href="#features" style={{ color: 'rgba(225, 224, 204, 0.8)' }} className="text-[10px] sm:text-xs md:text-sm hover:text-primary-text transition-colors">Features</a>
+              <a href="#about" style={{ color: 'rgba(225, 224, 204, 0.8)' }} className="text-[10px] sm:text-xs md:text-sm hover:text-primary-text transition-colors">About</a>
               <div className="text-white mx-2"><Code2 size={16} /></div>
               <Link to="/auth" style={{ color: 'rgba(225, 224, 204, 0.8)' }} className="text-[10px] sm:text-xs md:text-sm hover:text-primary-text transition-colors">Log In</Link>
               <Link to="/auth" style={{ color: 'rgba(225, 224, 204, 0.8)' }} className="text-[10px] sm:text-xs md:text-sm hover:text-primary-text transition-colors">Sign Up</Link>
@@ -161,7 +161,7 @@ export default function Landing() {
       </section>
 
       {/* SECTION 2: ABOUT */}
-      <section className="bg-app-bg py-24 px-4 sm:px-8">
+      <section id="about" className="bg-app-bg py-24 px-4 sm:px-8 scroll-mt-20">
         <div className="max-w-6xl mx-auto bg-[#101010] rounded-[2rem] p-8 md:p-16 text-center shadow-2xl border border-app-border">
           <div className="text-primary text-[10px] sm:text-xs tracking-widest uppercase mb-8 font-medium">Programming Notes</div>
           
@@ -188,7 +188,7 @@ export default function Landing() {
       </section>
 
       {/* SECTION 3: FEATURES */}
-      <section className="min-h-screen bg-app-bg relative py-24 px-4 sm:px-8 overflow-hidden">
+      <section id="features" className="min-h-screen bg-app-bg relative py-24 px-4 sm:px-8 overflow-hidden scroll-mt-20">
         <div className="absolute inset-0 bg-noise opacity-[0.15] pointer-events-none" />
         
         <div className="max-w-7xl mx-auto relative z-10">
