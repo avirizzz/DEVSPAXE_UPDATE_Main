@@ -5,6 +5,7 @@ import {
   Moon, Sun, FolderPlus, FilePlus, ArrowRightLeft, X, PanelLeftClose, PanelLeftOpen, LayoutGrid, Network, Settings
 } from 'lucide-react';
 import * as api from '../lib/api';
+import { useDialog } from './DialogProvider';
 
 function MiniCalendarClock({ collapsed }) {
   const [time, setTime] = useState(new Date());
@@ -81,6 +82,7 @@ export default function Sidebar({
   activeRoadmapId,
   setActiveRoadmapId
 }) {
+  const { confirmAsync } = useDialog();
   const [expandedNotebooks, setExpandedNotebooks] = useState({});
   const [notebookNotes, setNotebookNotes] = useState({});
   const [editingId, setEditingId] = useState(null);
@@ -248,12 +250,37 @@ export default function Sidebar({
   };
 
   const handleDelete = async (id, type) => {
+    setContextMenu(null);
+
+    const confirmCopy = {
+      subject: {
+        title: 'Delete subject?',
+        message: 'This only removes the subject grouping — notebooks inside it are kept, just uncategorized.',
+      },
+      notebook: {
+        title: 'Delete notebook?',
+        message: 'This permanently deletes every note and block inside this notebook. This cannot be undone.',
+      },
+      note: {
+        title: 'Delete note?',
+        message: 'This permanently deletes the note and all of its blocks. This cannot be undone.',
+      },
+      roadmap: {
+        title: 'Delete roadmap?',
+        message: 'This permanently deletes this roadmap and its layout. This cannot be undone.',
+      },
+    };
+    const copy = confirmCopy[type] || confirmCopy.note;
+    const confirmed = await confirmAsync(copy.title, copy.message);
+    if (!confirmed) return;
+
     try {
       if (type === 'subject') {
         await api.deleteSubject(id);
         setSubjects(prev => prev.filter(s => s.id !== id));
-        // Notebooks with this subject_id might cascade delete depending on SQL
-        // We can just reload data
+        // Notebooks that belonged to this subject have subject_id set to
+        // null by the DB (on delete set null) rather than being deleted —
+        // reload so the sidebar reflects them as uncategorized.
         loadData();
       } else if (type === 'roadmap') {
         await api.deleteRoadmap(id);
@@ -286,7 +313,6 @@ export default function Sidebar({
     } catch (err) {
       console.error('Delete failed:', err);
     }
-    setContextMenu(null);
   };
 
   const handleMoveNote = async (noteId, targetNotebookId) => {
@@ -697,7 +723,15 @@ export default function Sidebar({
                     className={`flex items-center gap-2 pl-6 pr-4 py-1.5 rounded-md text-xs cursor-pointer group transition-colors ${
                       activeNoteId === note.id ? 'bg-primary/20 text-primary border border-primary/30' : 'text-gray-400 hover:text-white hover:bg-surface-hover border border-transparent'
                     }`}
-                    onClick={() => { setActiveNoteId(note.id); onViewModeChange('editor'); }}
+                    onClick={() => {
+                      // Shared notes can belong to a notebook this user
+                      // doesn't own, so it won't be in the local notebooks
+                      // list — NoteEditor resolves its own title/owner via
+                      // noteId regardless of what activeNotebookId is.
+                      setActiveNotebookId(note.notebook_id || null);
+                      setActiveNoteId(note.id);
+                      onViewModeChange('editor');
+                    }}
                   >
                     <FileText size={12} className="shrink-0" />
                     <span className="truncate flex-1">{note.title}</span>

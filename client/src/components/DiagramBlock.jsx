@@ -131,7 +131,7 @@ const DIAGRAM_TEMPLATES = {
 };
 
 export default function DiagramBlock({ block, onUpdate, readOnly = false }) {
-  const { promptAsync } = useDialog();
+  const { promptAsync, alertAsync } = useDialog();
   const diagramType = block.content?.diagramType || 'stack';
   const rawData = block.content?.data;
   
@@ -207,8 +207,12 @@ export default function DiagramBlock({ block, onUpdate, readOnly = false }) {
       if (!input) return;
       const target = await promptAsync("Target Number", "Enter target number to search for:", "", "e.g. 5");
       if (!target) return;
-      const items = input.split(',').map(n => n.trim());
-      const snaps = simulateBinarySearch(items, target);
+      // Must be numeric, not string, comparisons — "10" < "9" is true as
+      // strings, which sent binary search down the wrong half and reported
+      // "Not found" for values that were actually present.
+      const items = input.split(',').map(n => Number(n.trim()) || 0);
+      const targetNum = Number(target.trim()) || 0;
+      const snaps = simulateBinarySearch(items, targetNum);
       onUpdate({ content: { ...block.content, snapshots: snaps, currentSnapshot: 0 } });
       setIsPlaying(true);
     } else if (diagramType === 'tree') {
@@ -221,7 +225,7 @@ export default function DiagramBlock({ block, onUpdate, readOnly = false }) {
       onUpdate({ content: { ...block.content, snapshots: snaps, currentSnapshot: 0 } });
       setIsPlaying(true);
     } else {
-      window.alert("Simulation is currently supported for Sorting, Binary Search, and Tree diagrams.");
+      await alertAsync("Simulation not available", "Step-by-step simulation is currently supported for Sorting, Binary Search, and Tree diagrams only.");
     }
   };
 

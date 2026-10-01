@@ -21,7 +21,6 @@ export default function Dashboard({ session }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [viewMode, setViewMode] = useState('editor'); // editor | roadmap | graph | settings
   const [allNotes, setAllNotes] = useState([]); // All notes across all notebooks for internal linking
-  const [noteStatuses, setNoteStatuses] = useState({}); // { noteId: 'todo' | 'inprogress' | 'done' }
   const [roadmaps, setRoadmaps] = useState([]);
   const [activeRoadmapId, setActiveRoadmapId] = useState(null);
 
@@ -52,22 +51,6 @@ export default function Dashboard({ session }) {
     api.getRoadmaps().then(data => {
       setRoadmaps(data);
       if (data.length > 0) setActiveRoadmapId(data[0].id);
-    });
-  }, []);
-
-  // Load note statuses from localStorage
-  useEffect(() => {
-    const stored = localStorage.getItem('noteStatuses');
-    if (stored) {
-      try { setNoteStatuses(JSON.parse(stored)); } catch(e) {}
-    }
-  }, []);
-
-  const handleUpdateNoteStatus = useCallback((noteId, status) => {
-    setNoteStatuses(prev => {
-      const next = { ...prev, [noteId]: status };
-      localStorage.setItem('noteStatuses', JSON.stringify(next));
-      return next;
     });
   }, []);
 
@@ -211,8 +194,6 @@ export default function Dashboard({ session }) {
           activeSubjectId={activeSubjectId}
           notes={allNotes}
           onSelectNote={handleSelectNote}
-          noteStatuses={noteStatuses}
-          onUpdateStatus={handleUpdateNoteStatus}
           onClose={() => setViewMode('editor')}
         />
       );
