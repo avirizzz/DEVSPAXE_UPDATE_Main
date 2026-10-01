@@ -1,9 +1,16 @@
 -- ============================================================================
--- DEVSPAXE — schema_fixes.sql
+-- DEVSPAXE -- schema_fixes.sql
 --
 -- Run this AFTER schema.sql and add_collaborators.sql, in the Supabase SQL
 -- Editor, on both existing and fresh projects. It is safe to re-run (every
 -- statement is idempotent: `if not exists`, `drop policy if exists`, etc).
+--
+-- Every function body below uses a UNIQUE dollar-quote tag (e.g.
+-- $reorder_blocks$ instead of a bare $$). A bare $$ repeated across many
+-- functions in one script is a known source of "syntax error near $$;"
+-- in some SQL editors/clients if any earlier quote boundary is
+-- misread -- unique tags make that class of error structurally
+-- impossible, regardless of client quirks.
 --
 -- What this fixes:
 --   1. Tables/columns the client code (api.js) already depends on but that
@@ -11,7 +18,7 @@
 --      notes.is_public. Without these, Subjects/Roadmaps/Public-sharing are
 --      silently broken on any project built from schema.sql alone.
 --   2. Public sharing RLS: anon SELECT on notes/blocks where is_public=true
---      (previously no such policy existed — /share/:id always 403'd), plus
+--      (previously no such policy existed -- /share/:id always 403'd), plus
 --      narrow, opt-in visibility of the sharing user's profile email.
 --   3. profiles RLS: reverts the "any authenticated user can read every
 --      profile" policy from add_collaborators.sql (a full email-dump) back
@@ -34,16 +41,16 @@
 --  10. Indexes: none of the app's actual access patterns were indexed.
 --      Foreign keys do NOT get an automatic index in Postgres, and this
 --      matters more than usual here because every notes/blocks RLS policy
---      calls is_note_collaborator()/is_note_owner() per row — on an
+--      calls is_note_collaborator()/is_note_owner() per row -- on an
 --      unindexed table that's a seq scan running a subquery for every row,
 --      on every request, that gets worse as data grows rather than staying
 --      flat.
 -- ============================================================================
 
 
--- ────────────────────────────────────────────────────────────────────────
+-- ============================================================================
 -- 1. Missing tables & columns
--- ────────────────────────────────────────────────────────────────────────
+-- ============================================================================
 
 create table if not exists public.subjects (
   id uuid default uuid_generate_v4() primary key,
@@ -79,10 +86,10 @@ create index if not exists roadmaps_user_id_idx on public.roadmaps(user_id);
 create index if not exists roadmaps_notebook_id_idx on public.roadmaps(notebook_id);
 
 
--- ────────────────────────────────────────────────────────────────────────
+-- ============================================================================
 -- 2. Public sharing: anon can read a note (and its blocks) once is_public
 --    is set, and can see the owner's email for attribution.
--- ────────────────────────────────────────────────────────────────────────
+-- ============================================================================
 
 drop policy if exists "Public can view public notes" on public.notes;
 create policy "Public can view public notes" on public.notes for select using (is_public = true);
@@ -98,21 +105,21 @@ create policy "Public note owner profile is visible" on public.profiles for sele
 );
 
 
--- ────────────────────────────────────────────────────────────────────────
+-- ============================================================================
 -- 3. profiles: revert the blanket "authenticated users can read every
 --    profile" policy. Collaborator email lookups now go through the RPCs
 --    in section 4, which are scoped to a specific note/email rather than
 --    exposing the whole table.
--- ────────────────────────────────────────────────────────────────────────
+-- ============================================================================
 
 drop policy if exists "Authenticated users can view profiles" on public.profiles;
 drop policy if exists "Users can view own profile" on public.profiles;
 create policy "Users can view own profile" on public.profiles for select using (auth.uid() = id);
 
 
--- ────────────────────────────────────────────────────────────────────────
+-- ============================================================================
 -- 4. Collaborator RPCs (security definer, narrowly scoped)
--- ────────────────────────────────────────────────────────────────────────
+-- ============================================================================
 
 -- Returns a single user id for an exact email match, or null. This is the
 -- same "we'll tell you if an account exists for this address" trade-off
@@ -122,9 +129,9 @@ returns uuid
 language sql
 security definer
 set search_path = public
-as $$
+as $find_user_id_by_email$
   select id from public.profiles where email = p_email limit 1;
-$$;
+$find_user_id_by_email$;
 
 revoke all on function public.find_user_id_by_email(text) from public;
 grant execute on function public.find_user_id_by_email(text) to authenticated;
@@ -136,7 +143,7 @@ returns table (id uuid, note_id uuid, user_id uuid, role text, created_at timest
 language plpgsql
 security definer
 set search_path = public
-as $$
+as $get_note_collaborators$
 begin
   if not (public.is_note_owner(p_note_id, auth.uid()) or public.is_note_collaborator(p_note_id, auth.uid())) then
     raise exception 'not authorized';
@@ -149,22 +156,24 @@ begin
     where nc.note_id = p_note_id
     order by nc.created_at asc;
 end;
-$$;
+$get_note_collaborators$;
 
 revoke all on function public.get_note_collaborators(uuid) from public;
 grant execute on function public.get_note_collaborators(uuid) to authenticated;
 
 
--- ────────────────────────────────────────────────────────────────────────
+-- ============================================================================
 -- 5. Atomic block reordering (one round-trip, one transaction)
--- ────────────────────────────────────────────────────────────────────────
+-- ============================================================================
 
+-- security invoker: keep RLS in force -- only an owner/editor of this note
+-- can reorder it (this just moves the per-row UPDATE checks server-side).
 create or replace function public.reorder_blocks(p_note_id uuid, p_block_ids uuid[])
 returns void
 language plpgsql
-security invoker -- keep RLS in force: only an owner/editor of this note can reorder it
+security invoker
 set search_path = public
-as $$
+as $reorder_blocks$
 declare
   i integer;
 begin
@@ -174,22 +183,22 @@ begin
     where id = p_block_ids[i] and note_id = p_note_id;
   end loop;
 end;
-$$;
+$reorder_blocks$;
 
 revoke all on function public.reorder_blocks(uuid, uuid[]) from public;
 grant execute on function public.reorder_blocks(uuid, uuid[]) to authenticated;
 
 
--- ────────────────────────────────────────────────────────────────────────
+-- ============================================================================
 -- 6. blocks.user_id is server-enforced, not client-trusted
--- ────────────────────────────────────────────────────────────────────────
+-- ============================================================================
 
 create or replace function public.blocks_lock_user_id()
 returns trigger
 language plpgsql
 security definer
 set search_path = public
-as $$
+as $blocks_lock_user_id$
 begin
   if tg_op = 'INSERT' then
     new.user_id := auth.uid();
@@ -198,7 +207,7 @@ begin
   end if;
   return new;
 end;
-$$;
+$blocks_lock_user_id$;
 
 drop trigger if exists blocks_lock_user_id on public.blocks;
 create trigger blocks_lock_user_id
@@ -206,9 +215,9 @@ create trigger blocks_lock_user_id
   for each row execute procedure public.blocks_lock_user_id();
 
 
--- ────────────────────────────────────────────────────────────────────────
+-- ============================================================================
 -- 7. Collaborators can see the parent notebook's title
--- ────────────────────────────────────────────────────────────────────────
+-- ============================================================================
 
 drop policy if exists "Collaborators can view parent notebooks" on public.notebooks;
 create policy "Collaborators can view parent notebooks" on public.notebooks for select using (
@@ -219,17 +228,17 @@ create policy "Collaborators can view parent notebooks" on public.notebooks for 
 );
 
 
--- ────────────────────────────────────────────────────────────────────────
+-- ============================================================================
 -- 8. note-images: private bucket, path-scoped access
 --
 --    Images are now uploaded to "<note_id>/<filename>" (see ImageBlock.jsx).
 --    Access follows the same rules as the note itself: owner, collaborator,
---    or — for a public note — anyone. Old rows uploaded before this fix are
+--    or -- for a public note -- anyone. Old rows uploaded before this fix are
 --    flat "<filename>" paths with no note_id prefix; ImageBlock.jsx recovers
 --    the path from the legacy public URL on first render so existing images
 --    don't just break, but they do need the client-side fix deployed to
---    become visible again (expected — the bucket is now private).
--- ────────────────────────────────────────────────────────────────────────
+--    become visible again (expected -- the bucket is now private).
+-- ============================================================================
 
 insert into storage.buckets (id, name, public)
 values ('note-images', 'note-images', false)
@@ -239,20 +248,20 @@ create or replace function public.note_id_from_storage_path(object_name text)
 returns uuid
 language plpgsql
 immutable
-as $$
+as $note_id_from_storage_path$
 begin
   return split_part(object_name, '/', 1)::uuid;
 exception when others then
   return null;
 end;
-$$;
+$note_id_from_storage_path$;
 
 create or replace function public.can_view_note_image(object_name text)
 returns boolean
 language plpgsql
 security definer
 set search_path = public
-as $$
+as $can_view_note_image$
 declare
   nid uuid := public.note_id_from_storage_path(object_name);
 begin
@@ -263,21 +272,21 @@ begin
       and (n.user_id = auth.uid() or n.is_public = true or public.is_note_collaborator(nid, auth.uid()))
   );
 end;
-$$;
+$can_view_note_image$;
 
 create or replace function public.can_edit_note_image(object_name text)
 returns boolean
 language plpgsql
 security definer
 set search_path = public
-as $$
+as $can_edit_note_image$
 declare
   nid uuid := public.note_id_from_storage_path(object_name);
 begin
   if nid is null then return false; end if;
   return public.is_note_owner(nid, auth.uid()) or public.is_note_editor(nid, auth.uid());
 end;
-$$;
+$can_edit_note_image$;
 
 drop policy if exists "Note image read access" on storage.objects;
 create policy "Note image read access" on storage.objects for select using (
@@ -295,26 +304,26 @@ create policy "Note image delete access" on storage.objects for delete using (
 );
 
 
--- ────────────────────────────────────────────────────────────────────────
+-- ============================================================================
 -- 9. Realtime: without this, postgres_changes subscriptions (live
 --    collaboration in NoteEditor.jsx) silently receive nothing.
--- ────────────────────────────────────────────────────────────────────────
+-- ============================================================================
 
-do $$
+do $migrate_realtime$
 begin
   alter publication supabase_realtime add table public.blocks;
 exception when others then
   raise notice 'public.blocks may already be in supabase_realtime: %', sqlerrm;
-end $$;
+end $migrate_realtime$;
 
 
--- ────────────────────────────────────────────────────────────────────────
+-- ============================================================================
 -- 10. Indexes on the pre-existing core tables (schema.sql / add_collaborators.sql
 --     created none). Every one of these backs either a foreign key the app
 --     filters on directly (api.js: .eq('notebook_id', ...), .eq('note_id', ...)
 --     etc) or a column the RLS helper functions above join/filter through on
 --     every single row check.
--- ────────────────────────────────────────────────────────────────────────
+-- ============================================================================
 
 create index if not exists notebooks_user_id_idx on public.notebooks(user_id);
 
@@ -330,5 +339,5 @@ create index if not exists blocks_user_id_idx on public.blocks(user_id);
 create index if not exists note_collaborators_user_id_idx on public.note_collaborators(user_id);
 -- note_collaborators already has a unique(note_id, user_id) constraint,
 -- which Postgres backs with a composite btree index usable for
--- "where note_id = X" alone (leftmost-prefix) — no separate note_id index
+-- "where note_id = X" alone (leftmost-prefix) -- no separate note_id index
 -- needed.
