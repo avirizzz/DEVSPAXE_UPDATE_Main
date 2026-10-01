@@ -1,33 +1,36 @@
-
-__pycache__/
-!.env.example
-!.vscode/extensions.json
-!supabase/**/*.sql
-.DS_Store
+# Environment files — NEVER commit these
 .env
 .env.*
-.env.local
-.idea/
-.vscode/*
-*.log
-*.pyc
-*.sql
-# Build outputs
+!.env.example
+
 # Deployment Guide — Local only
-# Editor
-# Environment files — NEVER commit these
+deployment_guide.md
+
 # Node
+node_modules/
+
 # Python
+venv/
+__pycache__/
+*.pyc
+
+# Build outputs
+dist/
+dist-ssr/
+
 # Temporary / Scratch development scripts
 Building note.dev MVP.md
-deployment_guide.md
-dist-ssr/
-dist/
 fix_themes.py
-node_modules/
 orignalprompt
-temp.css
 test_color.js
 test_html.html
 update_sidebar.js
-venv/
+temp.css
+*.sql
+!supabase/**/*.sql
+
+# Editor
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
