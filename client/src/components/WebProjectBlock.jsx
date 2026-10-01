@@ -123,6 +123,23 @@ async function getWebContainer() {
   return bootPromise;
 }
 
+// WebContainer enforces a single instance per browser tab — calling boot()
+// a second time throws — so every Web App block on the page necessarily
+// shares one filesystem and one network namespace. Two consequences this
+// component has to account for, that it previously didn't:
+//  1. Files were written to the FS root with no per-block separation, so
+//     running block B after block A silently overwrote block A's files.
+//     Each block now gets its own "project-<blockId>" directory.
+//  2. Two blocks' dev servers both trying to bind the same port (most
+//     templates hardcode :3000) collide. Only one block's server can
+//     meaningfully run at a time in the shared container, so starting a
+//     different block's server now stops whichever one was running.
+function projectDirFor(blockId) {
+  return `project-${blockId}`;
+}
+
+let activeRun = null; // { blockId, process, stopListening } | null — the one Web App block currently running, across all block instances
+
 export default function WebProjectBlock({ block, onUpdate, readOnly = false }) {
   const templateKey = block.content?.template || 'vanilla';
   const savedFiles = block.content?.files || TEMPLATES[templateKey]?.files || TEMPLATES.vanilla.files;
@@ -138,8 +155,27 @@ export default function WebProjectBlock({ block, onUpdate, readOnly = false }) {
   const terminalRef = useRef(null);
   const xtermRef = useRef(null);
   const iframeRef = useRef(null);
+  const serverReadyUnsubRef = useRef(null);
+  const projectDir = projectDirFor(block.id);
 
   const template = TEMPLATES[templateKey] || TEMPLATES.vanilla;
+
+  // Stop this block's server (and release it as the active run) if the
+  // block is deleted or the note is navigated away from while it's still
+  // running — otherwise it keeps running in the shared container,
+  // invisibly holding the port, until some other block's Run is clicked.
+  useEffect(() => {
+    return () => {
+      if (activeRun?.blockId === block.id) {
+        activeRun.process?.kill();
+        activeRun.stopListening?.();
+        activeRun = null;
+      } else if (serverReadyUnsubRef.current) {
+        serverReadyUnsubRef.current();
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [block.id]);
 
   // Initialize xterm terminal when panel opens
   useEffect(() => {
@@ -171,9 +207,20 @@ export default function WebProjectBlock({ block, onUpdate, readOnly = false }) {
   const handleRun = async () => {
     if (status === 'running') {
       serverProcess?.kill();
+      if (activeRun?.blockId === block.id) activeRun = null;
       setStatus('idle');
       setPreviewUrl('');
       return;
+    }
+
+    // Only one block's server can run at a time in the one shared
+    // WebContainer — stop whichever block was running before starting
+    // this one, instead of letting them collide on the same port.
+    if (activeRun && activeRun.blockId !== block.id) {
+      writeToTerminal('\x1b[33m⚠ Stopping another running Web App block (only one can run at a time)...\x1b[0m\r\n');
+      activeRun.process?.kill();
+      activeRun.stopListening?.();
+      activeRun = null;
     }
 
     setShowTerminal(true);
@@ -184,13 +231,17 @@ export default function WebProjectBlock({ block, onUpdate, readOnly = false }) {
     try {
       const wc = await getWebContainer();
 
-      // Write all files to virtual filesystem
+      // Write all files under this block's own directory — writing to the
+      // FS root meant a second Web App block silently overwrote the
+      // first's files the moment it ran.
+      await wc.fs.mkdir(projectDir, { recursive: true });
       for (const [filePath, fileContent] of Object.entries(files)) {
-        const parts = filePath.split('/');
+        const fullPath = `${projectDir}/${filePath}`;
+        const parts = fullPath.split('/');
         if (parts.length > 1) {
           await wc.fs.mkdir(parts.slice(0, -1).join('/'), { recursive: true });
         }
-        await wc.fs.writeFile(filePath, fileContent);
+        await wc.fs.writeFile(fullPath, fileContent);
       }
       writeToTerminal('\x1b[32m✓ Files written to virtual filesystem\x1b[0m\r\n');
 
@@ -205,7 +256,7 @@ export default function WebProjectBlock({ block, onUpdate, readOnly = false }) {
       if (hasDeps) {
         setStatus('installing');
         writeToTerminal('\x1b[33m📦 Running npm install...\x1b[0m\r\n');
-        const installProcess = await wc.spawn('npm', ['install']);
+        const installProcess = await wc.spawn('npm', ['install'], { cwd: projectDir });
         installProcess.output.pipeTo(new WritableStream({ write(data) { writeToTerminal(data); } }));
         const installCode = await installProcess.exit;
         if (installCode !== 0) {
@@ -221,18 +272,24 @@ export default function WebProjectBlock({ block, onUpdate, readOnly = false }) {
       const startScript = pkg.scripts?.dev ? 'dev' : pkg.scripts?.start ? 'start' : null;
       const startArgs = startScript ? ['run', startScript] : ['node', 'index.js'];
 
-      setStatus('running');
-      writeToTerminal(`\x1b[33m🚀 Running: npm ${startArgs.join(' ')}\x1b[0m\r\n`);
-
-      const proc = await wc.spawn('npm', startArgs);
-      setServerProcess(proc);
-      proc.output.pipeTo(new WritableStream({ write(data) { writeToTerminal(data); } }));
-
-      // Listen for port to be bound and set preview URL
-      wc.on('server-ready', (port, url) => {
+      // Registered BEFORE spawning — a fast-booting server could otherwise
+      // emit 'server-ready' before a listener attached after spawn() was
+      // in place, and the preview would just never appear. Also unsubscribe
+      // the previous listener first so these don't accumulate across runs.
+      if (serverReadyUnsubRef.current) serverReadyUnsubRef.current();
+      serverReadyUnsubRef.current = wc.on('server-ready', (port, url) => {
         writeToTerminal(`\x1b[32m✓ Server ready at ${url}\x1b[0m\r\n`);
         setPreviewUrl(url);
       });
+
+      setStatus('running');
+      writeToTerminal(`\x1b[33m🚀 Running: npm ${startArgs.join(' ')}\x1b[0m\r\n`);
+
+      const proc = await wc.spawn('npm', startArgs, { cwd: projectDir });
+      setServerProcess(proc);
+      proc.output.pipeTo(new WritableStream({ write(data) { writeToTerminal(data); } }));
+
+      activeRun = { blockId: block.id, process: proc, stopListening: serverReadyUnsubRef.current };
     } catch (err) {
       setStatus('error');
       writeToTerminal(`\x1b[31m✗ Error: ${err.message}\x1b[0m\r\n`);
