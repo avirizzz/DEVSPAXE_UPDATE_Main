@@ -52,6 +52,18 @@ export function DialogProvider({ children }) {
     });
   };
 
+  const alertAsync = (title, message = '') => {
+    return new Promise((resolve) => {
+      setDialogState({
+        isOpen: true,
+        type: 'alert',
+        title,
+        message,
+        resolve,
+      });
+    });
+  };
+
   const closeDialog = () => {
     setDialogState((prev) => ({ ...prev, isOpen: false }));
   };
@@ -94,7 +106,7 @@ export function DialogProvider({ children }) {
   };
 
   return (
-    <DialogContext.Provider value={{ promptAsync, confirmAsync }}>
+    <DialogContext.Provider value={{ promptAsync, confirmAsync, alertAsync }}>
       {children}
       <AnimatePresence>
         {dialogState.isOpen && (
@@ -143,17 +155,21 @@ export function DialogProvider({ children }) {
               )}
 
               <div className="flex gap-3 justify-end mt-2">
-                <button
-                  onClick={handleCancel}
-                  className="px-4 py-2 rounded-xl text-sm font-medium text-gray-400 hover:text-white hover:bg-white/[0.05] transition-colors"
-                >
-                  Cancel
-                </button>
+                {dialogState.type !== 'alert' && (
+                  <button
+                    onClick={handleCancel}
+                    className="px-4 py-2 rounded-xl text-sm font-medium text-gray-400 hover:text-white hover:bg-white/[0.05] transition-colors"
+                  >
+                    Cancel
+                  </button>
+                )}
                 <button
                   onClick={handleConfirm}
-                  className="px-5 py-2 rounded-xl text-sm font-medium bg-primary text-black hover:opacity-90 active:scale-95 transition-all shadow-lg shadow-primary/20"
+                  className={`px-5 py-2 rounded-xl text-sm font-medium hover:opacity-90 active:scale-95 transition-all shadow-lg shadow-primary/20 ${
+                    dialogState.type === 'confirm' ? 'bg-red-500 text-white shadow-red-500/20' : 'bg-primary text-black'
+                  }`}
                 >
-                  {dialogState.type === 'prompt' ? 'Confirm' : 'Yes, continue'}
+                  {dialogState.type === 'prompt' ? 'Confirm' : dialogState.type === 'alert' ? 'Got it' : 'Yes, continue'}
                 </button>
               </div>
             </motion.div>

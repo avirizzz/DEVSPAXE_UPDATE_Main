@@ -112,6 +112,21 @@ export async function getNotes(notebookId) {
   return data;
 }
 
+// Fetch a single note's metadata by id alone, independent of whichever
+// notebook list happens to be loaded client-side. This is the authoritative
+// source NoteEditor uses for title/owner/privacy — it works correctly even
+// for a note opened via "Shared With Me", whose parent notebook may belong
+// to a different user and never appear in this user's own notebooks list.
+export async function getNoteMeta(noteId) {
+  const { data, error } = await supabase
+    .from('notes')
+    .select('*, notebooks(title)')
+    .eq('id', noteId)
+    .single();
+  if (error) throw error;
+  return data;
+}
+
 export async function createNote(notebookId, title = 'Untitled Note') {
   const { data: { user } } = await supabase.auth.getUser();
   const { data, error } = await supabase
@@ -164,24 +179,33 @@ export async function moveNote(noteId, newNotebookId) {
   return data;
 }
 
-export const searchNotes = async (userId, query) => {
+export const searchNotes = async (query) => {
+  if (!query || !query.trim()) return [];
+
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return [];
+
+  const pattern = `%${query}%`;
+
   const { data: notes, error: notesError } = await supabase
     .from('notes')
     .select('*')
-    .eq('user_id', userId)
-    .ilike('title', `%${query}%`);
-    
+    .eq('user_id', user.id)
+    .ilike('title', pattern);
+
   if (notesError) throw notesError;
 
-  const { data: blocks, error: blocksError } = await supabase
-    .from('blocks')
-    .select('note_id, content')
-    .eq('user_id', userId)
-    .ilike('content->>text', `%${query}%`);
+  // Text blocks store their body in content.html (rich text); older/plain
+  // blocks may use content.text. Search both so results aren't silently missed.
+  const [textResult, htmlResult] = await Promise.all([
+    supabase.from('blocks').select('note_id, content').eq('user_id', user.id).ilike('content->>text', pattern),
+    supabase.from('blocks').select('note_id, content').eq('user_id', user.id).ilike('content->>html', pattern),
+  ]);
 
-  if (blocksError) throw blocksError;
+  if (textResult.error) throw textResult.error;
+  if (htmlResult.error) throw htmlResult.error;
 
-  const blockNoteIds = blocks.map(b => b.note_id);
+  const blockNoteIds = [...(textResult.data || []), ...(htmlResult.data || [])].map(b => b.note_id);
   const titleNoteIds = notes.map(n => n.id);
   const combinedIds = [...new Set([...titleNoteIds, ...blockNoteIds])];
 
@@ -258,18 +282,16 @@ export async function deleteBlock(id) {
   if (error) throw error;
 }
 
+// Reorders every block in one atomic server-side transaction (see
+// supabase/schema_fixes.sql for the `reorder_blocks` function). A move that
+// fails partway no longer leaves order_index corrupted or costs one
+// round-trip per block.
 export async function reorderBlocks(noteId, blockIds) {
-  const updates = blockIds.map((id, index) => ({
-    id,
-    order_index: index,
-    updated_at: new Date().toISOString()
-  }));
-  for (const u of updates) {
-    await supabase
-      .from('blocks')
-      .update({ order_index: u.order_index, updated_at: u.updated_at })
-      .eq('id', u.id);
-  }
+  const { error } = await supabase.rpc('reorder_blocks', {
+    p_note_id: noteId,
+    p_block_ids: blockIds,
+  });
+  if (error) throw error;
 }
 
 // ==========================================
@@ -368,43 +390,45 @@ export async function deleteRoadmap(id) {
 // =============================================
 // COLLABORATORS
 // =============================================
+// Uses a security-definer RPC rather than selecting `note_collaborators`
+// joined with `profiles` directly: the `profiles` RLS policy only allows a
+// user to read their own row, so a direct join would silently return
+// `profiles: null` for every collaborator except the caller. The RPC checks
+// the caller is actually the owner or a collaborator on this note, then
+// returns the collaborator list with emails already attached.
 export async function getCollaborators(noteId) {
-  const { data, error } = await supabase
-    .from('note_collaborators')
-    .select('*, profiles(email)')
-    .eq('note_id', noteId)
-    .order('created_at', { ascending: true });
+  const { data, error } = await supabase.rpc('get_note_collaborators', { p_note_id: noteId });
   if (error) {
-    if (error.code === '42P01') return []; // Table doesn't exist yet
+    if (error.code === '42P01' || error.code === '42883') return []; // table/function not migrated yet
     throw error;
   }
-  return data;
+  return (data || []).map(c => ({ ...c, profiles: { email: c.email } }));
 }
 
 export async function addCollaborator(noteId, email, role = 'viewer') {
-  // 1. Find user by email
-  const { data: profiles, error: profileError } = await supabase
-    .from('profiles')
-    .select('id')
-    .eq('email', email)
-    .limit(1);
-  if (profileError) throw profileError;
-  if (!profiles || profiles.length === 0) throw new Error('User not found');
-  
-  const userId = profiles[0].id;
-  
+  // 1. Find user by exact email via a security-definer RPC. Previously this
+  // queried `profiles` directly with a RLS policy that let any signed-in
+  // user SELECT every row — i.e. dump every registered email address. The
+  // RPC only ever returns a single id for an exact match (same trade-off as
+  // "invite by email" on most SaaS products), never the table.
+  const { data: userId, error: lookupError } = await supabase.rpc('find_user_id_by_email', { p_email: email });
+  if (lookupError) throw lookupError;
+  if (!userId) throw new Error('User not found');
+
   // 2. Insert into note_collaborators
-  const { data, error } = await supabase
+  const { error } = await supabase
     .from('note_collaborators')
-    .insert({ note_id: noteId, user_id: userId, role })
-    .select('*, profiles(email)')
-    .single();
-    
+    .insert({ note_id: noteId, user_id: userId, role });
+
   if (error) {
     if (error.code === '23505') throw new Error('User is already a collaborator');
     throw error;
   }
-  return data;
+
+  // 3. Re-fetch via the RPC so we get the email back without needing a
+  // direct `profiles` read.
+  const collabs = await getCollaborators(noteId);
+  return collabs.find(c => c.user_id === userId) || null;
 }
 
 export async function removeCollaborator(noteId, userId) {
