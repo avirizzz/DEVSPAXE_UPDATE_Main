@@ -1,6 +1,36 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { Network, Loader2, RefreshCw, Link2, Unlink, ZoomIn, ZoomOut, ChevronLeft } from 'lucide-react';
 import * as api from '../lib/api';
+import { supabase } from '../lib/supabase';
+
+/* ═══════════════════════════════════════════════
+   Layout persistence — node positions and pinned state
+   previously lived only in graphRef (in-memory), so every reload
+   re-scrambled the graph with fresh random coordinates. Persisted per
+   user to localStorage as a lightweight client-side convenience (not
+   shared across devices/collaborators, just like the rest of this app's
+   view preferences).
+   ═══════════════════════════════════════════════ */
+const graphLayoutKey = (userId) => `devspaxe_graph_layout:${userId || 'anon'}`;
+
+function loadSavedGraphLayout(userId) {
+  try {
+    const raw = localStorage.getItem(graphLayoutKey(userId));
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveGraphLayout(userId, nodes) {
+  try {
+    const layout = {};
+    nodes.forEach(n => { layout[n.id] = { x: n.x, y: n.y, pinned: !!n.pinned }; });
+    localStorage.setItem(graphLayoutKey(userId), JSON.stringify(layout));
+  } catch (err) {
+    console.error('Failed to save graph layout:', err);
+  }
+}
 
 /* ═══════════════════════════════════════════════
    Vector Math Utilities
@@ -50,6 +80,25 @@ export default function GraphView({ allNotes, onSelectNote, onClose }) {
   const [tooltip, setTooltip] = useState(null); // { x, y, title, notebook, links }
 
   const graphRef = useRef({ nodes: [], links: [], notebooks: {} });
+  const userIdRef = useRef(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (!cancelled) userIdRef.current = user?.id || null;
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  // Final safety-net save when the graph view closes/unmounts, in case
+  // physics settled a node's position after the last drag/reset.
+  useEffect(() => {
+    return () => {
+      if (graphRef.current.nodes.length > 0) {
+        saveGraphLayout(userIdRef.current, graphRef.current.nodes);
+      }
+    };
+  }, []);
   const animFrameRef = useRef(null);
   const dprRef = useRef(window.devicePixelRatio || 1);
 
@@ -103,6 +152,10 @@ export default function GraphView({ allNotes, onSelectNote, onClose }) {
 
       const oldNodes = {};
       graphRef.current.nodes.forEach(n => { oldNodes[n.id] = n; });
+      // In-session positions (oldNodes) win first; otherwise fall back to
+      // the layout saved from a previous visit before giving up and
+      // scattering the node randomly around its notebook's cluster center.
+      const savedLayout = loadSavedGraphLayout(userIdRef.current);
 
       const nodesDict = {};
       allNotes.forEach(n => {
@@ -111,18 +164,19 @@ export default function GraphView({ allNotes, onSelectNote, onClose }) {
         }
         const nbCenter = notebookMap[n.notebook_id] || { x: 0, y: 0 };
         const old = oldNodes[n.id];
+        const saved = savedLayout[n.id];
 
         nodesDict[n.id] = {
           id: n.id,
           title: n.title || 'Untitled Note',
           notebook_id: n.notebook_id,
-          x: old?.x ?? nbCenter.x + (Math.random() - 0.5) * 180,
-          y: old?.y ?? nbCenter.y + (Math.random() - 0.5) * 180,
+          x: old?.x ?? saved?.x ?? nbCenter.x + (Math.random() - 0.5) * 180,
+          y: old?.y ?? saved?.y ?? nbCenter.y + (Math.random() - 0.5) * 180,
           vx: old?.vx ?? 0,
           vy: old?.vy ?? 0,
           mass: 1,
           linkCount: 0,
-          pinned: old?.pinned ?? false,
+          pinned: old?.pinned ?? saved?.pinned ?? false,
         };
       });
 
@@ -665,9 +719,13 @@ export default function GraphView({ allNotes, onSelectNote, onClose }) {
       cam.targetY = cam.savedY;
     }
 
+    const wasDragging = mouse.draggedNode != null;
     mouse.draggedNode = null;
     if (canvasRef.current) {
       canvasRef.current.style.cursor = mouse.hoveredNode ? 'pointer' : 'grab';
+    }
+    if (wasDragging) {
+      saveGraphLayout(userIdRef.current, graphRef.current.nodes);
     }
   }, []);
 
@@ -736,6 +794,7 @@ export default function GraphView({ allNotes, onSelectNote, onClose }) {
       cameraRef.current.targetY = c.clientHeight / 2;
       cameraRef.current.targetZoom = 1;
     }
+    saveGraphLayout(userIdRef.current, graphRef.current.nodes);
   };
 
   const zoomIn = () => {

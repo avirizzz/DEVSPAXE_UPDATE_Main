@@ -6,6 +6,7 @@ import Dashboard from './pages/Dashboard';
 import Landing from './pages/Landing';
 import PublicNote from './pages/PublicNote';
 import ResetPassword from './pages/ResetPassword';
+import SandboxPreview from './pages/SandboxPreview';
 import { DialogProvider } from './components/DialogProvider';
 
 export const ThemeContext = createContext();
@@ -118,9 +119,13 @@ function App() {
             path="/reset-password" 
             element={<ResetPassword />} 
           />
-          <Route 
-            path="/share/:noteId" 
-            element={<PublicNote />} 
+          <Route
+            path="/share/:noteId"
+            element={<PublicNote />}
+          />
+          <Route
+            path="/preview"
+            element={<SandboxPreview />}
           />
         </Routes>
         </Router>

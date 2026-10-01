@@ -1,7 +1,9 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
-import { Play, Loader2, Copy, Check, ChevronDown, Link, ExternalLink } from 'lucide-react';
+import { Play, Loader2, Copy, Check, ChevronDown, Link, ExternalLink, Terminal } from 'lucide-react';
 import Editor from '@monaco-editor/react';
 import { executeCode } from '../lib/codeRunner';
+
+const STDIN_LANGUAGES = ['python', 'cpp', 'c++', 'java'];
 
 const LANGUAGES = [
   { value: 'javascript', label: 'JavaScript', color: '#f7df1e' },
@@ -24,6 +26,7 @@ const BOILERPLATES = {
 export default function CodeBlock({ block, allBlocks = [], onUpdate, readOnly = false }) {
   const code = block.content?.text || '';
   const blockTitle = block.content?.title || '';
+  const stdin = block.content?.stdin || '';
   const language = block.language || 'javascript';
   const [output, setOutput] = useState('');
   const [error, setError] = useState('');
@@ -32,10 +35,12 @@ export default function CodeBlock({ block, allBlocks = [], onUpdate, readOnly = 
   const [showLangDropdown, setShowLangDropdown] = useState(false);
   const [showLinkDropdown, setShowLinkDropdown] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
+  const [showInput, setShowInput] = useState(false);
   const textareaRef = useRef(null);
   const previewRef = useRef(null);
 
   const isWebLang = language === 'html' || language === 'css';
+  const supportsStdin = STDIN_LANGUAGES.includes(language);
 
   const compatibleBlocks = allBlocks.filter(b => 
     b.type === 'code' && b.id !== block.id && 
@@ -86,7 +91,7 @@ export default function CodeBlock({ block, allBlocks = [], onUpdate, readOnly = 
     setError('');
 
     try {
-      const result = await executeCode(language, code);
+      const result = await executeCode(language, code, stdin);
       setOutput(result.output || '');
       setError(result.error || '');
     } catch (err) {
@@ -96,13 +101,14 @@ export default function CodeBlock({ block, allBlocks = [], onUpdate, readOnly = 
     }
   };
 
-  const updatePreview = (previewCode, lang) => {
-    if (!previewRef.current) return;
-    const iframe = previewRef.current;
-    
+  const handleStdinChange = (value) => {
+    onUpdate({ content: { ...block.content, stdin: value } });
+  };
+
+  const buildPreviewHtml = (previewCode, lang) => {
     let htmlCode = '';
     let cssCode = '';
-    
+
     if (lang === 'html') {
       htmlCode = previewCode;
       if (linkedBlock && linkedBlock.language === 'css') {
@@ -115,13 +121,28 @@ export default function CodeBlock({ block, allBlocks = [], onUpdate, readOnly = 
       }
     }
 
-    let html;
     if (htmlCode) {
-      html = `<!DOCTYPE html><html><head><style>${cssCode}</style></head><body>${htmlCode}</body></html>`;
-    } else {
-      html = `<!DOCTYPE html><html><head><style>${cssCode}</style></head><body><div class="preview">Preview content</div></body></html>`;
+      return `<!DOCTYPE html><html><head><style>${cssCode}</style></head><body>${htmlCode}</body></html>`;
     }
-    iframe.srcdoc = html;
+    return `<!DOCTYPE html><html><head><style>${cssCode}</style></head><body><div class="preview">Preview content</div></body></html>`;
+  };
+
+  const updatePreview = (previewCode, lang) => {
+    if (!previewRef.current) return;
+    previewRef.current.srcdoc = buildPreviewHtml(previewCode, lang);
+  };
+
+  // "Pop Out" used to open a blob: URL directly — blob: URLs inherit the
+  // creating page's origin, so any script in the user's HTML ran with full
+  // access to this app's origin (localStorage, the session token, etc),
+  // completely bypassing the sandboxed iframe right above it. Instead we
+  // hand the HTML to a dedicated /preview route via the URL hash (never
+  // sent to any server, not even ours) so the only thing that executes is,
+  // again, inside a sandboxed `allow-scripts` iframe with no origin access.
+  const handlePopOut = () => {
+    const html = buildPreviewHtml(code, language);
+    const url = `${window.location.origin}/preview#${encodeURIComponent(html)}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   useEffect(() => {
@@ -241,6 +262,16 @@ export default function CodeBlock({ block, allBlocks = [], onUpdate, readOnly = 
               Boilerplate
             </button>
           )}
+          {supportsStdin && (
+            <button
+              onClick={() => setShowInput(!showInput)}
+              title="Program input (stdin)"
+              className={`flex items-center gap-1 px-2 py-1 text-[10px] uppercase tracking-wider font-bold rounded transition-colors ${showInput || stdin ? 'text-primary bg-primary/10' : 'text-gray-500 hover:text-white hover:bg-surface-hover'}`}
+            >
+              <Terminal size={12} />
+              Input
+            </button>
+          )}
           <button onClick={handleCopy} className="p-1.5 text-gray-500 hover:text-gray-300 rounded-md hover:bg-surface-hover transition-colors" title="Copy code">
             {copied ? <Check size={13} className="text-green-400" /> : <Copy size={13} />}
           </button>
@@ -256,7 +287,7 @@ export default function CodeBlock({ block, allBlocks = [], onUpdate, readOnly = 
       </div>
 
       {/* Code Editor */}
-      <div className={`relative w-full border-t border-app-border ${(!output && !error && !(showPreview && isWebLang)) ? 'rounded-b-xl overflow-hidden' : ''}`} style={{ height: Math.max(120, Math.min(600, (code.split('\n').length * 21) + 24)) + 'px' }}>
+      <div className={`relative w-full border-t border-app-border ${(!output && !error && !(showPreview && isWebLang) && !(showInput && supportsStdin)) ? 'rounded-b-xl overflow-hidden' : ''}`} style={{ height: Math.max(120, Math.min(600, (code.split('\n').length * 21) + 24)) + 'px' }}>
         <Editor
           height="100%"
           language={language === 'c++' ? 'cpp' : language}
@@ -280,6 +311,22 @@ export default function CodeBlock({ block, allBlocks = [], onUpdate, readOnly = 
         />
       </div>
 
+      {/* Program Input (stdin) */}
+      {showInput && supportsStdin && (
+        <div className={`border-t border-app-border ${(!output && !error) ? 'rounded-b-xl overflow-hidden' : ''}`}>
+          <div className="flex items-center px-3 py-1.5 bg-sidebar-bg">
+            <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Input (stdin)</span>
+          </div>
+          <textarea
+            value={stdin}
+            onChange={(e) => !readOnly && handleStdinChange(e.target.value)}
+            readOnly={readOnly}
+            placeholder="Typed on stdin when the program runs, one value per line..."
+            className="w-full bg-transparent px-3 py-2 text-xs font-mono text-gray-300 placeholder-gray-600 outline-none resize-y min-h-[60px] max-h-40"
+          />
+        </div>
+      )}
+
       {/* Output Panel */}
       {(output || error) && !isWebLang && (
         <div className="border-t border-app-border rounded-b-xl overflow-hidden">
@@ -299,11 +346,7 @@ export default function CodeBlock({ block, allBlocks = [], onUpdate, readOnly = 
             <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Preview</span>
             <div className="flex items-center gap-2">
               <button
-                onClick={() => {
-                  const blob = new Blob([code], { type: 'text/html' });
-                  const url = URL.createObjectURL(blob);
-                  window.open(url, '_blank');
-                }}
+                onClick={handlePopOut}
                 className="flex items-center gap-1 text-gray-500 hover:text-[#d4c94a] text-[10px] transition-colors"
                 title="Open in new window"
               >
