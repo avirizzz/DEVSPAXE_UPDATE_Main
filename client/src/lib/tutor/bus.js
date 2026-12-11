@@ -340,7 +340,6 @@ export function waitForNote(noteId, ms = 4000) {
   return new Promise((resolve) => {
     const w = { noteId, resolve, timer: null };
     w.timer = setTimeout(() => settleWaiter(w, false), Math.max(0, Number(ms) || 0));
-    w.timer?.unref?.();
     noteWaiters.add(w);
   });
 }
@@ -423,7 +422,6 @@ export function requestConfirm(runId, { tool, args, preview } = {}, { timeoutMs 
   const id = newId();
   const decision = new Promise((resolve) => {
     const timer = setTimeout(() => { if (confirmWaiter?.id === id) settleConfirm('timeout'); }, timeoutMs);
-    timer?.unref?.();
     confirmWaiter = { id, runId, resolve, timer };
   });
   set({ agent: { ...state.agent, pendingConfirm: { id, tool, args, preview } } });
