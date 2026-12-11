@@ -171,12 +171,12 @@ CI runs lint, the unit tests and a production build on Node 22 and 24 for every 
   - 12 tutor requests a minute and 150 a day.
 - **Size limits:** code and stdin are capped at 50,000 characters each.
 - **Time limits:** each job has a 15-second wall-clock limit and a 10-second CPU limit.
-- **Concurrency:** at most 3 jobs run at once.
-- **Process limits on submitted code:** a cap on process count (to stop fork bombs), file size and open files.
+- **Concurrency:** at most 3 queued jobs run at once, plus up to 6 interactive runs.
+- **Resource limits on submitted code:** caps on processes/threads (to stop fork and thread bombs), file size and open files, and on Linux an address-space cap per process (1 GiB; 2 GiB for Java, whose heap is capped at 512 MB).
 - **Isolation of submitted code:**
   - Every job gets a scrubbed environment, so server secrets such as `GROQ_API_KEY` aren't visible to it.
   - Every job runs in its own temporary working directory.
-  - In the Docker image, jobs run as a separate `sandbox` OS user that can't read the app directory or the server's process environment.
+  - In the Docker image, each job runs as its own slot OS user (`sandbox0`–`sandbox8`), which can't read the app directory, the server's process environment, or another job's files. A slot is reused only after everything it ran has been killed and its files deleted.
   - Details are in the [server README](server/README.md#whats-actually-sandboxed-here).
 - **Database:** every table has row-level security. Note owner and visibility columns are locked by a trigger.
 - **Secrets:** the Groq key stays on the server and is redacted from any error text.
@@ -187,8 +187,9 @@ These are known and tracked; they are not hidden.
 
 - **Code execution isn't fully sandboxed.** Submitted code is cut off from the server's secrets and files, but:
   - It can still make outbound network connections.
-  - Concurrent jobs share one `sandbox` user, so they can see each other's processes.
-  - In local development (without the Docker image), it runs as your own user.
+  - Jobs share one container: they can see each other's command lines (including program arguments) in `ps`, and they share CPU, disk and the kernel.
+  - Memory is capped per process, not per job, so a job that forks many processes can still use several times the cap.
+  - In local development (without the Docker image), it runs as your own user and jobs aren't isolated from each other.
 
   The planned fix is one short-lived container per job, or a managed runner such as Judge0 or Piston. Details are in [server/README.md](server/README.md#known-limitation-this-is-not-a-full-per-submission-sandbox).
 - **One server instance.** The job queue is in memory, so the execution service can't scale horizontally yet.

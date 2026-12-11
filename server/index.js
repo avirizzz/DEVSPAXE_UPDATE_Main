@@ -4,12 +4,11 @@ const cors = require('cors');
 const crypto = require('crypto');
 const fs = require('fs').promises;
 const path = require('path');
-const os = require('os');
 const rateLimit = require('express-rate-limit');
 const { ipKeyGenerator } = rateLimit;
 const { createClient } = require('@supabase/supabase-js');
 const toolchain = require('./toolchain');
-const { createSandbox } = require('./sandbox/exec');
+const { createSandbox, JVM_FLAGS, JVM_MEMORY_MB } = require('./sandbox/exec');
 const { createTutorRouter } = require('./tutor/handler');
 
 const app = express();
@@ -180,45 +179,51 @@ function releaseSlot() {
 const MAX_CODE_LENGTH = 50_000;   // 50k characters max
 const MAX_STDIN_LENGTH = 50_000;  // same cap for program input
 const EXEC_TIMEOUT_MS = 15_000;   // 15 second execution timeout per job
-// Every compile/run goes through the sandbox (see sandbox/exec.js).
-const sandbox = createSandbox({ user: process.env.SANDBOX_USER, wrapper: process.env.SANDBOX_WRAPPER });
+// Every compile/run goes through a sandbox job (see sandbox/exec.js). SANDBOX_USERS is the slot-user pool;
+// the old single SANDBOX_USER would mean jobs share a uid, so refuse it rather than silently run unisolated.
+if (process.env.SANDBOX_USER && !process.env.SANDBOX_USERS) {
+  throw new Error('SANDBOX_USER is no longer supported; set SANDBOX_USERS to the slot users (see server/Dockerfile).');
+}
+const sandbox = createSandbox({ users: process.env.SANDBOX_USERS, wrapper: process.env.SANDBOX_WRAPPER });
 
 // Helpers
 /**
-* Run a binary via execFile (no shell) through the resource-limiting wrapper.
-* options.cwd (the job tmpDir) is required; without it this rejects.
+* Run a binary via execFile (no shell) through the resource-limiting wrapper, inside `job`
+* (cwd = job.dir, as job.user when isolated).
 * @returns {{output, error, exitCode}}
 */
-function runBinary(bin, args, options = {}) {
-  return sandbox.run(bin, args, { ...options, timeoutMs: EXEC_TIMEOUT_MS });
+function runBinary(job, bin, args, options = {}) {
+  return job.run(bin, args, { ...options, timeoutMs: EXEC_TIMEOUT_MS });
 }
 
 // The real compiler/runtime for a language, or a result explaining it is missing (see toolchain.js).
-// Job files sit directly in the job tmpDir (filenames contain no '/'), so dirname(file) is the cwd.
+// JVMs get JVM_FLAGS (javac via -J) so they fit the address-space and thread caps.
 const missing = (name) => ({ output: '', error: toolchain.MISSING[name], exitCode: 127 });
-const compileCpp = (srcFile, outFile) => {
+const compileCpp = (job, srcFile, outFile) => {
   const cpp = toolchain.tool('cpp');
-  return cpp ? runBinary(cpp.bin, [...cpp.args, srcFile, '-o', outFile, '-std=c++17'], { cwd: path.dirname(srcFile) }) : Promise.resolve(missing('cpp'));
+  return cpp ? runBinary(job, cpp.bin, [...cpp.args, srcFile, '-o', outFile, '-std=c++17']) : Promise.resolve(missing('cpp'));
 };
 // C goes through the C++ driver with -x c (clang++ and g++ both accept it)
-const compileC = (srcFile, outFile) => {
+const compileC = (job, srcFile, outFile) => {
   const cpp = toolchain.tool('cpp');
-  return cpp ? runBinary(cpp.bin, [...cpp.args, '-x', 'c', srcFile, '-o', outFile, '-std=c17'], { cwd: path.dirname(srcFile) }) : Promise.resolve(missing('cpp'));
+  return cpp ? runBinary(job, cpp.bin, [...cpp.args, '-x', 'c', srcFile, '-o', outFile, '-std=c17']) : Promise.resolve(missing('cpp'));
 };
 // javac lives next to the java launcher
-const compileJava = (file, outDir) => {
+const compileJava = (job, file) => {
   const java = toolchain.tool('java');
   if (!java) return Promise.resolve(missing('java'));
-  return runBinary(path.join(path.dirname(java.bin), 'javac'), ['-d', outDir, file], { cwd: outDir });
+  return runBinary(job, path.join(path.dirname(java.bin), 'javac'), [...JVM_FLAGS.map((f) => `-J${f}`), '-d', job.dir, file], { memoryMb: JVM_MEMORY_MB });
 };
-const runJava = (file, input, args = []) => {
+const runJava = (job, file, input, args = []) => {
   const java = toolchain.tool('java');
-  return java ? runBinary(java.bin, [file, ...args], { input, cwd: path.dirname(file) }) : Promise.resolve(missing('java'));
+  return java ? runBinary(job, java.bin, [...JVM_FLAGS, file, ...args], { input, memoryMb: JVM_MEMORY_MB }) : Promise.resolve(missing('java'));
 };
-const runPython = (file, input, args = []) => {
+const runPython = (job, file, input, args = []) => {
   const py = toolchain.tool('python');
-  return py ? runBinary(py.bin, [file, ...args], { input, cwd: path.dirname(file) }) : Promise.resolve(missing('python'));
+  return py ? runBinary(job, py.bin, [file, ...args], { input }) : Promise.resolve(missing('python'));
 };
+// A job that couldn't get a slot user is the same as a full queue to the client.
+const isBusy = (err) => err && err.code === 'SANDBOX_BUSY';
 
 // Execution tracing (Python only)
 // Wraps the user's file in a sys.settrace harness recording {line, locals, depth} per executed line.
@@ -384,32 +389,33 @@ app.post('/api/execute', requireAuth, executeLimiter, async (req, res) => {
   }
 
 // Execute
-  let tmpDir;
+  let job;
   try {
-    tmpDir = await sandbox.makeJobDir('devspaxe-');
+    job = await sandbox.openJob('devspaxe-');
+    const tmpDir = job.dir;
     let result;
 
     if (lang === 'c') {
       const srcFile = path.join(tmpDir, filename && filename.endsWith('.c') ? filename : 'main.c');
       const outFile = path.join(tmpDir, 'program');
       await fs.writeFile(srcFile, code, 'utf8');
-      const compileResult = await compileC(srcFile, outFile);
-      result = compileResult.exitCode !== 0 || compileOnly ? compileResult : await runBinary(outFile, progArgs, { input: programInput, cwd: tmpDir });
+      const compileResult = await compileC(job, srcFile, outFile);
+      result = compileResult.exitCode !== 0 || compileOnly ? compileResult : await runBinary(job, outFile, progArgs, { input: programInput });
 
     } else if (compileOnly && (lang === 'c++' || lang === 'cpp')) {
       const srcFile = path.join(tmpDir, 'main.cpp');
       await fs.writeFile(srcFile, code, 'utf8');
-      result = await compileCpp(srcFile, path.join(tmpDir, 'program'));
+      result = await compileCpp(job, srcFile, path.join(tmpDir, 'program'));
 
     } else if (compileOnly && lang === 'java') {
       const file = path.join(tmpDir, filename && filename.endsWith('.java') ? filename : 'Main.java');
       await fs.writeFile(file, code, 'utf8');
-      result = await compileJava(file, tmpDir);
+      result = await compileJava(job, file);
 
     } else if (lang === 'python') {
       const file = path.join(tmpDir, 'script.py');
       await fs.writeFile(file, code, 'utf8');
-      result = await runPython(file, programInput, progArgs);
+      result = await runPython(job, file, programInput, progArgs);
 
     } else if (lang === 'c++' || lang === 'cpp') {
       const srcFile = path.join(tmpDir, 'main.cpp');
@@ -417,18 +423,18 @@ app.post('/api/execute', requireAuth, executeLimiter, async (req, res) => {
       await fs.writeFile(srcFile, code, 'utf8');
 
       // stdin only applies to running the compiled program, not to the compiler.
-      const compileResult = await compileCpp(srcFile, outFile);
+      const compileResult = await compileCpp(job, srcFile, outFile);
       if (compileResult.exitCode !== 0) {
         result = compileResult; // return compilation error
       } else {
-        result = await runBinary(outFile, progArgs, { input: programInput, cwd: tmpDir });
+        result = await runBinary(job, outFile, progArgs, { input: programInput });
       }
 
     } else if (lang === 'java') {
       const file = path.join(tmpDir, filename && filename.endsWith('.java') ? filename : 'Main.java');
       await fs.writeFile(file, code, 'utf8');
 // Java 11+ single-file source execution, no compile step
-      result = await runJava(file, programInput, progArgs);
+      result = await runJava(job, file, programInput, progArgs);
     }
 
     res.json({
@@ -439,13 +445,15 @@ app.post('/api/execute', requireAuth, executeLimiter, async (req, res) => {
     });
 
   } catch (err) {
-    console.error('[execute] Unexpected error:', err.message);
-    res.status(500).json({ error: 'An unexpected server error occurred during execution.' });
+    if (isBusy(err)) {
+      res.status(503).json({ error: 'The server is currently busy with too many execution requests. Please try again in a moment.', code: 'SERVER_BUSY' });
+    } else {
+      console.error('[execute] Unexpected error:', err.message);
+      res.status(500).json({ error: 'An unexpected server error occurred during execution.' });
+    }
   } finally {
     releaseSlot();
-    if (tmpDir) {
-      sandbox.removeJobDir(tmpDir).catch(() => {}); // non-blocking cleanup
-    }
+    job?.close(); // non-blocking: kills leftovers, deletes the dir, then frees the slot user
   }
 });
 
@@ -485,29 +493,30 @@ app.post('/api/execute-batch', requireAuth, executeLimiter, async (req, res) => 
     return res.status(503).json({ error: 'The server is currently busy. Please try again in a moment.', code: 'SERVER_BUSY' });
   }
 
-  let tmpDir;
+  let job;
   try {
-    tmpDir = await sandbox.makeJobDir('devspaxe-batch-');
+    job = await sandbox.openJob('devspaxe-batch-');
+    const tmpDir = job.dir;
     let runOne;
 
     if (lang === 'python') {
       const file = path.join(tmpDir, 'script.py');
       await fs.writeFile(file, code, 'utf8');
-      runOne = (input) => runPython(file, input);
+      runOne = (input) => runPython(job, file, input);
     } else if (lang === 'c++' || lang === 'cpp') {
       const srcFile = path.join(tmpDir, 'main.cpp');
       const outFile = path.join(tmpDir, 'program');
       await fs.writeFile(srcFile, code, 'utf8');
-      const compileResult = await compileCpp(srcFile, outFile);
+      const compileResult = await compileCpp(job, srcFile, outFile);
       if (compileResult.exitCode !== 0) {
         // A compile error fails every case the same way.
         return res.json({ results: stdins.map(() => compileResult), language: lang });
       }
-      runOne = (input) => runBinary(outFile, [], { input, cwd: tmpDir });
+      runOne = (input) => runBinary(job, outFile, [], { input });
     } else {
       const file = path.join(tmpDir, 'Main.java');
       await fs.writeFile(file, code, 'utf8');
-      runOne = (input) => runJava(file, input);
+      runOne = (input) => runJava(job, file, input);
     }
 
     const results = [];
@@ -516,11 +525,15 @@ app.post('/api/execute-batch', requireAuth, executeLimiter, async (req, res) => 
     }
     res.json({ results, language: lang });
   } catch (err) {
-    console.error('[execute-batch] Unexpected error:', err.message);
-    res.status(500).json({ error: 'An unexpected server error occurred while running tests.' });
+    if (isBusy(err)) {
+      res.status(503).json({ error: 'The server is currently busy. Please try again in a moment.', code: 'SERVER_BUSY' });
+    } else {
+      console.error('[execute-batch] Unexpected error:', err.message);
+      res.status(500).json({ error: 'An unexpected server error occurred while running tests.' });
+    }
   } finally {
     releaseSlot();
-    if (tmpDir) sandbox.removeJobDir(tmpDir).catch(() => {});
+    job?.close();
   }
 });
 
@@ -564,15 +577,16 @@ app.post('/api/trace', requireAuth, executeLimiter, async (req, res) => {
     });
   }
 
-  let tmpDir;
+  let job;
   try {
-    tmpDir = await sandbox.makeJobDir('devspaxe-trace-');
+    job = await sandbox.openJob('devspaxe-trace-');
+    const tmpDir = job.dir;
     const userFile = path.join(tmpDir, 'script.py');
     const tracerFile = path.join(tmpDir, '__tracer__.py');
     await fs.writeFile(userFile, code, 'utf8');
     await fs.writeFile(tracerFile, buildTracerScript(userFile), 'utf8');
 
-    const result = await runPython(tracerFile, programInput);
+    const result = await runPython(job, tracerFile, programInput);
     const { realOutput, trace, truncated } = splitTraceOutput(result.output);
 
     res.json({
@@ -584,13 +598,15 @@ app.post('/api/trace', requireAuth, executeLimiter, async (req, res) => {
       language: lang,
     });
   } catch (err) {
-    console.error('[trace] Unexpected error:', err.message);
-    res.status(500).json({ error: 'An unexpected server error occurred while tracing.' });
+    if (isBusy(err)) {
+      res.status(503).json({ error: 'The server is currently busy with too many execution requests. Please try again in a moment.', code: 'SERVER_BUSY' });
+    } else {
+      console.error('[trace] Unexpected error:', err.message);
+      res.status(500).json({ error: 'An unexpected server error occurred while tracing.' });
+    }
   } finally {
     releaseSlot();
-    if (tmpDir) {
-      sandbox.removeJobDir(tmpDir).catch(() => {});
-    }
+    job?.close();
   }
 });
 
@@ -622,25 +638,30 @@ app.post('/api/run', requireAuth, executeLimiter, async (req, res) => {
   res.flushHeaders?.();
   const send = (event) => { if (!res.writableEnded) res.write(`${JSON.stringify(event)}\n`); };
 
-  let tmpDir;
+  // Interactive runs aren't in the execution queue, so they take slot users of their own: the pool
+  // (SANDBOX_USERS) needs MAX_CONCURRENT + MAX_INTERACTIVE users; a run that can't get one waits, then fails busy.
+  let job;
   let handedOff = false; // once the program starts, its 'close' (or the kill backstop) owns cleanup
   try {
-    tmpDir = await sandbox.makeJobDir('devspaxe-');
+    job = await sandbox.openJob('devspaxe-');
+    const tmpDir = job.dir;
     let bin;
     let binArgs;
+    let memoryMb; // the sandbox default unless it's a JVM
     if (lang === 'java') {
       const java = toolchain.tool('java');
       if (!java) { send({ type: 'err', data: `${toolchain.MISSING.java}\n` }); send({ type: 'exit', code: 127 }); return res.end(); }
       const file = path.join(tmpDir, filename && filename.endsWith('.java') ? filename : 'Main.java');
       await fs.writeFile(file, code, 'utf8');
       bin = java.bin;
-      binArgs = [file, ...progArgs];
+      binArgs = [...JVM_FLAGS, file, ...progArgs];
+      memoryMb = JVM_MEMORY_MB;
     } else {
       const isC = lang === 'c';
       const src = path.join(tmpDir, isC ? 'main.c' : 'main.cpp');
       const out = path.join(tmpDir, 'program');
       await fs.writeFile(src, code + UNBUFFER_C, 'utf8');
-      const compiled = await (isC ? compileC(src, out) : compileCpp(src, out));
+      const compiled = await (isC ? compileC(job, src, out) : compileCpp(job, src, out));
       if (compiled.exitCode !== 0) {
         send({ type: 'err', data: compiled.error || compiled.output });
         send({ type: 'exit', code: compiled.exitCode || 1, compile: true });
@@ -651,7 +672,7 @@ app.post('/api/run', requireAuth, executeLimiter, async (req, res) => {
     }
 
     const id = crypto.randomUUID();
-    const child = sandbox.spawn(bin, binArgs, { cwd: tmpDir });
+    const child = job.spawn(bin, binArgs, { memoryMb });
     handedOff = true;
     const run = { child, userId: req.user.id, idle: null, hard: null, backstop: null, bytes: 0 };
     RUNS.set(id, run);
@@ -665,13 +686,13 @@ app.post('/api/run', requireAuth, executeLimiter, async (req, res) => {
       RUNS.delete(id);
       send({ type: 'exit', code });
       res.end();
-      sandbox.removeJobDir(tmpDir).catch(() => {});
+      job.close();
     };
-// sandbox.kill, not child.kill: under SANDBOX_USER the child is sudo, which this process cannot signal.
+// job.kill, not child.kill: when isolated the child is sudo, which this process cannot signal.
 // If it still has not exited after the grace period, stop waiting.
     const stop = (why) => {
       if (why) send({ type: 'err', data: `\n(${why})\n` });
-      sandbox.kill(child);
+      job.kill(child);
       if (!run.backstop) run.backstop = setTimeout(() => finish(137), sandbox.KILL_GRACE_MS);
     };
     run.stop = stop;
@@ -697,12 +718,16 @@ app.post('/api/run', requireAuth, executeLimiter, async (req, res) => {
     child.on('close', (codeNum, signal) => finish(codeNum ?? (signal ? 137 : 1)));
     req.on('close', () => { if (RUNS.has(id)) stop(); });
   } catch (err) {
-    console.error('[run] Unexpected error:', err.message);
-    send({ type: 'err', data: 'An unexpected server error occurred.\n' });
+    if (isBusy(err)) {
+      send({ type: 'err', data: 'The server is running too many programs right now — try again in a moment.\n' });
+    } else {
+      console.error('[run] Unexpected error:', err.message);
+      send({ type: 'err', data: 'An unexpected server error occurred.\n' });
+    }
     send({ type: 'exit', code: 1 });
     res.end();
   } finally {
-    if (tmpDir && !handedOff) sandbox.removeJobDir(tmpDir).catch(() => {});
+    if (job && !handedOff) job.close();
   }
 });
 
@@ -735,13 +760,29 @@ app.listen(PORT, () => {
   console.log(`Execution auth: ${supabaseAuthClient ? 'enabled' : 'DISABLED — set SUPABASE_URL/SUPABASE_ANON_KEY'}`);
   const rt = toolchain.describe();
   console.log(`Runtimes: C++ ${rt.cpp || 'NOT FOUND'} · Java ${rt.java || 'NOT FOUND'} · Python ${rt.python || 'NOT FOUND'}`);
-  if (!sandbox.user) {
-    console.warn('[WARN] SANDBOX_USER is not set: submitted code runs as this server\'s own OS user (env scrubbed, own working dir, but it can read any file this user can). Fine for local dev; the Docker image sets it.');
+  if (!sandbox.isolated) {
+    console.warn('[WARN] SANDBOX_USERS is not set: submitted code runs as this server\'s own OS user (env scrubbed, own working dir, but it can read any file this user can, and jobs can see each other). Fine for local dev; the Docker image sets it.');
     return;
   }
-// Fail loudly at startup if the sudo rule is broken.
-  sandbox.run('id', ['-un'], { cwd: os.tmpdir(), timeoutMs: 10_000 }).then((r) => {
-    if (r.exitCode === 0 && r.output.trim() === sandbox.user) console.log(`Sandbox: submissions run as OS user '${sandbox.user}'`);
-    else console.error(`[ERROR] Sandbox self-check FAILED — every execution will fail until fixed: ${(r.error || r.output).trim()}`);
-  });
+  if (sandbox.users.length < MAX_CONCURRENT + MAX_INTERACTIVE) {
+    console.warn(`[WARN] ${sandbox.users.length} sandbox users for up to ${MAX_CONCURRENT + MAX_INTERACTIVE} concurrent jobs; extra jobs will wait for a free one.`);
+  }
+  // Fail loudly at startup if a slot user's sudo rule or group is broken: open one job per slot, in turn.
+  (async () => {
+    const bad = [];
+    for (let i = 0; i < sandbox.users.length; i++) {
+      let job;
+      try {
+        job = await sandbox.openJob('devspaxe-check-');
+        const r = await job.run('id', ['-un'], { timeoutMs: 10_000 });
+        if (r.exitCode !== 0 || r.output.trim() !== job.user) bad.push(`${job.user}: ${(r.error || r.output).trim()}`);
+      } catch (e) {
+        bad.push(e.message);
+      } finally {
+        await job?.close();
+      }
+    }
+    if (bad.length) console.error(`[ERROR] Sandbox self-check FAILED — executions using these users will fail: ${bad.join('; ')}`);
+    else console.log(`Sandbox: each job runs as its own slot user (${sandbox.users.join(', ')})`);
+  })();
 });
