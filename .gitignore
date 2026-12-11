@@ -43,3 +43,8 @@ client/tests/e2e/output/
 
 # Raw question CSVs (42 MB); the app uses client/src/data/challenges/*.json built from them
 /data/
+
+# Local design-tool state (Impeccable) and private review notes
+.impeccable/
+client/.impeccable/
+TECH_AUDIT.md
