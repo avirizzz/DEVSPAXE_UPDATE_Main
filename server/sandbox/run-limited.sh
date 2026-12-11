@@ -21,8 +21,49 @@
 # namespace, its own cgroup, can't see other jobs' processes) needs each
 # submission in its own ephemeral container; see server/README's
 # "Known limitation" note.
+#
+# With SANDBOX_USER set, the server runs this via
+# `sudo -n -u <sandbox user>` (see sandbox/exec.js and the Dockerfile's
+# sudoers rule, which allows exactly this file). The server can't signal
+# a process under sudo, so two maintenance modes run here as the sandbox
+# user on its behalf:
+#   --kill-group <pgid>  SIGKILL a job's process group (pgid = the sudo pid)
+#   --cleanup <dir>      empty a job's scratch dir, including files and
+#                        directories the sandbox user made unreadable to
+#                        the server user; the server then removes the dir.
 # ─────────────────────────────────────────────────────────────────────────
 set -e
+
+case "${1:-}" in
+  --kill-group)
+    pgid="${2:-}"
+    if ! [[ "$pgid" =~ ^[1-9][0-9]*$ ]] || [ "$pgid" -le 1 ]; then
+      echo "run-limited: bad process group '$pgid'" >&2
+      exit 2
+    fi
+    kill -KILL -- "-$pgid" 2>/dev/null || true
+    exit 0
+    ;;
+  --cleanup)
+    dir="${2:-}"
+    case "$dir" in
+      *..*|*//*) echo "run-limited: refusing to clean '$dir'" >&2; exit 2 ;;
+      /*/devspaxe-*) ;;
+      *) echo "run-limited: refusing to clean '$dir'" >&2; exit 2 ;;
+    esac
+    if [ ! -d "$dir" ] || [ -L "$dir" ]; then exit 0; fi
+    chmod -R u+rwX -- "$dir" 2>/dev/null || true
+    find "$dir" -mindepth 1 -delete 2>/dev/null || true
+    exit 0
+    ;;
+esac
+
+# The server always starts a job with cwd = that job's own scratch dir.
+# Point HOME/TMPDIR there too — sudo's env_reset would otherwise set HOME
+# to the sandbox user's (nonexistent) home.
+HOME="$PWD"
+TMPDIR="$PWD"
+export HOME TMPDIR
 
 ulimit -t 10          # 10s CPU time (defense in depth alongside the Node-side wall-clock timeout)
 # Fork-bomb mitigation: at most 64 MORE processes than this user already

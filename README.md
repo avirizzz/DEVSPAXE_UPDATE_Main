@@ -173,7 +173,11 @@ CI runs lint, the unit tests and a production build on Node 22 and 24 for every 
 - **Time limits:** each job has a 15-second wall-clock limit and a 10-second CPU limit.
 - **Concurrency:** at most 3 jobs run at once.
 - **Process limits on submitted code:** a cap on process count (to stop fork bombs), file size and open files.
-- **Isolation of submitted code:** <!-- updated by the sandbox fix -->see the [server README](server/README.md#known-limitation-this-is-not-a-full-per-submission-sandbox) for exactly what is and isn't isolated.
+- **Isolation of submitted code:**
+  - Every job gets a scrubbed environment, so server secrets such as `GROQ_API_KEY` aren't visible to it.
+  - Every job runs in its own temporary working directory.
+  - In the Docker image, jobs run as a separate `sandbox` OS user that can't read the app directory or the server's process environment.
+  - Details are in the [server README](server/README.md#whats-actually-sandboxed-here).
 - **Database:** every table has row-level security. Note owner and visibility columns are locked by a trigger.
 - **Secrets:** the Groq key stays on the server and is redacted from any error text.
 
@@ -181,7 +185,12 @@ CI runs lint, the unit tests and a production build on Node 22 and 24 for every 
 
 These are known and tracked; they are not hidden.
 
-- **Code execution isn't fully sandboxed.** Jobs share one container and its network, so submitted code can make outbound connections. A per-job sandbox (gVisor, nsjail or Firecracker) is the planned fix. Details are in [server/README.md](server/README.md).
+- **Code execution isn't fully sandboxed.** Submitted code is cut off from the server's secrets and files, but:
+  - It can still make outbound network connections.
+  - Concurrent jobs share one `sandbox` user, so they can see each other's processes.
+  - In local development (without the Docker image), it runs as your own user.
+
+  The planned fix is one short-lived container per job, or a managed runner such as Judge0 or Piston. Details are in [server/README.md](server/README.md#known-limitation-this-is-not-a-full-per-submission-sandbox).
 - **One server instance.** The job queue is in memory, so the execution service can't scale horizontally yet.
 - **Collaboration is last-write-wins.** Two people editing the same note at once can overwrite each other.
 - **Notes have no URLs.** Navigation is in React state, so a note can't be bookmarked and the back button doesn't move between notes.

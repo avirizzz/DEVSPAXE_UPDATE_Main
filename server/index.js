@@ -1,7 +1,6 @@
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
-const { execFile, spawn } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs').promises;
 const path = require('path');
@@ -10,6 +9,7 @@ const rateLimit = require('express-rate-limit');
 const { ipKeyGenerator } = rateLimit;
 const { createClient } = require('@supabase/supabase-js');
 const toolchain = require('./toolchain');
+const { createSandbox } = require('./sandbox/exec');
 const { createTutorRouter } = require('./tutor/handler');
 
 const app = express();
@@ -200,61 +200,50 @@ function releaseSlot() {
 const MAX_CODE_LENGTH = 50_000;   // 50k characters max
 const MAX_STDIN_LENGTH = 50_000;  // same cap for program input
 const EXEC_TIMEOUT_MS = 15_000;   // 15 second execution timeout per job
-const RUN_WRAPPER = path.join(__dirname, 'sandbox', 'run-limited.sh');
+// Every compile/run goes through this: minimal env, cwd = the job's own dir,
+// and (SANDBOX_USER set, as in the Docker image) a separate OS user. Throws
+// at startup on a malformed SANDBOX_USER/SANDBOX_WRAPPER. See sandbox/exec.js.
+const sandbox = createSandbox({ user: process.env.SANDBOX_USER, wrapper: process.env.SANDBOX_WRAPPER });
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 /**
  * Run a binary with args, safely via execFile (no shell interpolation),
  * through the fixed resource-limiting wrapper (see sandbox/run-limited.sh).
+ * options.cwd (the job's tmpDir) is required — without it this rejects
+ * rather than run in the server's own directory.
  * Returns { output, error, exitCode }.
  */
 function runBinary(bin, args, options = {}) {
-  const { input, ...execOptions } = options;
-  return new Promise((resolve) => {
-    const child = execFile(
-      RUN_WRAPPER,
-      [bin, ...args],
-      { timeout: EXEC_TIMEOUT_MS, maxBuffer: 2 * 1024 * 1024, ...execOptions },
-      (error, stdout, stderr) => {
-        resolve({
-          output: stdout || '',
-          error: stderr || (error ? (error.killed ? 'Execution timed out (15s limit)' : error.message) : ''),
-          exitCode: error ? (error.code || 1) : 0,
-        });
-      }
-    );
-    if (typeof input === 'string' && child.stdin) {
-      child.stdin.write(input);
-    }
-    if (child.stdin) child.stdin.end();
-  });
+  return sandbox.run(bin, args, { ...options, timeoutMs: EXEC_TIMEOUT_MS });
 }
 
 // The real compiler/runtime for a language, or a result object explaining
 // it's missing (see toolchain.js for why we don't just call `g++`/`java`).
+// Job files always sit directly in the job's tmpDir (filenames are validated
+// to contain no '/'), so path.dirname(file) is that tmpDir and is the cwd.
 const missing = (name) => ({ output: '', error: toolchain.MISSING[name], exitCode: 127 });
 const compileCpp = (srcFile, outFile) => {
   const cpp = toolchain.tool('cpp');
-  return cpp ? runBinary(cpp.bin, [...cpp.args, srcFile, '-o', outFile, '-std=c++17']) : Promise.resolve(missing('cpp'));
+  return cpp ? runBinary(cpp.bin, [...cpp.args, srcFile, '-o', outFile, '-std=c++17'], { cwd: path.dirname(srcFile) }) : Promise.resolve(missing('cpp'));
 };
 // C goes through the same compiler driver, told the file is C (clang++ and g++ both accept -x c)
 const compileC = (srcFile, outFile) => {
   const cpp = toolchain.tool('cpp');
-  return cpp ? runBinary(cpp.bin, [...cpp.args, '-x', 'c', srcFile, '-o', outFile, '-std=c17']) : Promise.resolve(missing('cpp'));
+  return cpp ? runBinary(cpp.bin, [...cpp.args, '-x', 'c', srcFile, '-o', outFile, '-std=c17'], { cwd: path.dirname(srcFile) }) : Promise.resolve(missing('cpp'));
 };
 // javac lives next to the java launcher toolchain.js found
 const compileJava = (file, outDir) => {
   const java = toolchain.tool('java');
   if (!java) return Promise.resolve(missing('java'));
-  return runBinary(path.join(path.dirname(java.bin), 'javac'), ['-d', outDir, file]);
+  return runBinary(path.join(path.dirname(java.bin), 'javac'), ['-d', outDir, file], { cwd: outDir });
 };
 const runJava = (file, input, args = []) => {
   const java = toolchain.tool('java');
-  return java ? runBinary(java.bin, [file, ...args], { input }) : Promise.resolve(missing('java'));
+  return java ? runBinary(java.bin, [file, ...args], { input, cwd: path.dirname(file) }) : Promise.resolve(missing('java'));
 };
 const runPython = (file, input, args = []) => {
   const py = toolchain.tool('python');
-  return py ? runBinary(py.bin, [file, ...args], { input }) : Promise.resolve(missing('python'));
+  return py ? runBinary(py.bin, [file, ...args], { input, cwd: path.dirname(file) }) : Promise.resolve(missing('python'));
 };
 
 // ─── Execution tracing (Python only) ─────────────────────────────────────────
@@ -428,7 +417,7 @@ app.post('/api/execute', requireAuth, executeLimiter, async (req, res) => {
   // ── Execute ───────────────────────────────────────────────────────────────
   let tmpDir;
   try {
-    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'devspaxe-'));
+    tmpDir = await sandbox.makeJobDir('devspaxe-');
     let result;
 
     if (lang === 'c') {
@@ -436,7 +425,7 @@ app.post('/api/execute', requireAuth, executeLimiter, async (req, res) => {
       const outFile = path.join(tmpDir, 'program');
       await fs.writeFile(srcFile, code, 'utf8');
       const compileResult = await compileC(srcFile, outFile);
-      result = compileResult.exitCode !== 0 || compileOnly ? compileResult : await runBinary(outFile, progArgs, { input: programInput });
+      result = compileResult.exitCode !== 0 || compileOnly ? compileResult : await runBinary(outFile, progArgs, { input: programInput, cwd: tmpDir });
 
     } else if (compileOnly && (lang === 'c++' || lang === 'cpp')) {
       const srcFile = path.join(tmpDir, 'main.cpp');
@@ -463,7 +452,7 @@ app.post('/api/execute', requireAuth, executeLimiter, async (req, res) => {
       if (compileResult.exitCode !== 0) {
         result = compileResult; // return compilation error
       } else {
-        result = await runBinary(outFile, progArgs, { input: programInput });
+        result = await runBinary(outFile, progArgs, { input: programInput, cwd: tmpDir });
       }
 
     } else if (lang === 'java') {
@@ -486,7 +475,7 @@ app.post('/api/execute', requireAuth, executeLimiter, async (req, res) => {
   } finally {
     releaseSlot();
     if (tmpDir) {
-      fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {}); // non-blocking cleanup
+      sandbox.removeJobDir(tmpDir).catch(() => {}); // non-blocking cleanup
     }
   }
 });
@@ -531,7 +520,7 @@ app.post('/api/execute-batch', requireAuth, executeLimiter, async (req, res) => 
 
   let tmpDir;
   try {
-    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'devspaxe-batch-'));
+    tmpDir = await sandbox.makeJobDir('devspaxe-batch-');
     let runOne;
 
     if (lang === 'python') {
@@ -547,7 +536,7 @@ app.post('/api/execute-batch', requireAuth, executeLimiter, async (req, res) => 
         // A compile error fails every case the same way.
         return res.json({ results: stdins.map(() => compileResult), language: lang });
       }
-      runOne = (input) => runBinary(outFile, [], { input });
+      runOne = (input) => runBinary(outFile, [], { input, cwd: tmpDir });
     } else {
       const file = path.join(tmpDir, 'Main.java');
       await fs.writeFile(file, code, 'utf8');
@@ -564,7 +553,7 @@ app.post('/api/execute-batch', requireAuth, executeLimiter, async (req, res) => 
     res.status(500).json({ error: 'An unexpected server error occurred while running tests.' });
   } finally {
     releaseSlot();
-    if (tmpDir) fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+    if (tmpDir) sandbox.removeJobDir(tmpDir).catch(() => {});
   }
 });
 
@@ -610,7 +599,7 @@ app.post('/api/trace', requireAuth, executeLimiter, async (req, res) => {
 
   let tmpDir;
   try {
-    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'devspaxe-trace-'));
+    tmpDir = await sandbox.makeJobDir('devspaxe-trace-');
     const userFile = path.join(tmpDir, 'script.py');
     const tracerFile = path.join(tmpDir, '__tracer__.py');
     await fs.writeFile(userFile, code, 'utf8');
@@ -633,7 +622,7 @@ app.post('/api/trace', requireAuth, executeLimiter, async (req, res) => {
   } finally {
     releaseSlot();
     if (tmpDir) {
-      fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+      sandbox.removeJobDir(tmpDir).catch(() => {});
     }
   }
 });
@@ -661,7 +650,7 @@ app.post('/api/run', requireAuth, executeLimiter, async (req, res) => {
   if (!code || typeof code !== 'string' || code.length > MAX_CODE_LENGTH) return res.status(400).json({ error: 'Code is required (and must be under the size limit).' });
   const filename = typeof req.body.filename === 'string' && /^[A-Za-z_][\w-]*\.(java|cpp|cc|c)$/.test(req.body.filename) ? req.body.filename : null;
   const progArgs = Array.isArray(req.body.args) ? req.body.args.filter((a) => typeof a === 'string' && a.length < 1000).slice(0, 32) : [];
-  for (const [id, r] of RUNS) if (r.userId === req.user.id) { try { r.child.kill('SIGKILL'); } catch { /* gone */ } RUNS.delete(id); }
+  for (const [id, r] of RUNS) if (r.userId === req.user.id) { r.stop(); RUNS.delete(id); }
   if (RUNS.size >= MAX_INTERACTIVE) return res.status(503).json({ error: 'The server is running too many programs right now — try again in a moment.', code: 'SERVER_BUSY' });
 
   res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
@@ -671,8 +660,9 @@ app.post('/api/run', requireAuth, executeLimiter, async (req, res) => {
   const send = (event) => { if (!res.writableEnded) res.write(`${JSON.stringify(event)}\n`); };
 
   let tmpDir;
+  let handedOff = false; // once the program starts, its 'close' (or the kill backstop) owns cleanup
   try {
-    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'devspaxe-'));
+    tmpDir = await sandbox.makeJobDir('devspaxe-');
     let bin;
     let binArgs;
     if (lang === 'java') {
@@ -698,10 +688,31 @@ app.post('/api/run', requireAuth, executeLimiter, async (req, res) => {
     }
 
     const id = crypto.randomUUID();
-    const child = spawn(RUN_WRAPPER, [bin, ...binArgs], { cwd: tmpDir, stdio: ['pipe', 'pipe', 'pipe'] });
-    const run = { child, userId: req.user.id, idle: null, hard: null, bytes: 0 };
+    const child = sandbox.spawn(bin, binArgs, { cwd: tmpDir });
+    handedOff = true;
+    const run = { child, userId: req.user.id, idle: null, hard: null, backstop: null, bytes: 0 };
     RUNS.set(id, run);
-    const stop = (why) => { if (why) send({ type: 'err', data: `\n(${why})\n` }); try { child.kill('SIGKILL'); } catch { /* gone */ } };
+    let finished = false;
+    const finish = (code) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(run.idle);
+      clearTimeout(run.hard);
+      clearTimeout(run.backstop);
+      RUNS.delete(id);
+      send({ type: 'exit', code });
+      res.end();
+      sandbox.removeJobDir(tmpDir).catch(() => {});
+    };
+    // sandbox.kill, not child.kill: under SANDBOX_USER the child is sudo, which
+    // this process may not signal. If the program still hasn't gone after the
+    // grace period, stop waiting for it so the run can't hang forever.
+    const stop = (why) => {
+      if (why) send({ type: 'err', data: `\n(${why})\n` });
+      sandbox.kill(child);
+      if (!run.backstop) run.backstop = setTimeout(() => finish(137), sandbox.KILL_GRACE_MS);
+    };
+    run.stop = stop;
     const poke = () => { clearTimeout(run.idle); run.idle = setTimeout(() => stop(`stopped: no input or output for ${RUN_IDLE_MS / 1000}s`), RUN_IDLE_MS); };
     run.poke = poke;
     run.hard = setTimeout(() => stop(`stopped after ${RUN_MAX_MS / 60000} minutes`), RUN_MAX_MS);
@@ -716,21 +727,20 @@ app.post('/api/run', requireAuth, executeLimiter, async (req, res) => {
     pipe(child.stdout, 'out');
     pipe(child.stderr, 'err');
     child.stdin.on('error', () => {});
-    child.on('close', (codeNum, signal) => {
-      clearTimeout(run.idle);
-      clearTimeout(run.hard);
-      RUNS.delete(id);
-      send({ type: 'exit', code: codeNum ?? (signal ? 137 : 1) });
-      res.end();
-      fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+    child.on('error', (err) => {
+      // Without a listener this would crash the server (e.g. the wrapper or sudo missing).
+      console.error('[run] Process error:', err.message);
+      if (!child.pid) { send({ type: 'err', data: 'The program could not be started.\n' }); finish(127); }
     });
+    child.on('close', (codeNum, signal) => finish(codeNum ?? (signal ? 137 : 1)));
     req.on('close', () => { if (RUNS.has(id)) stop(); });
   } catch (err) {
     console.error('[run] Unexpected error:', err.message);
     send({ type: 'err', data: 'An unexpected server error occurred.\n' });
     send({ type: 'exit', code: 1 });
     res.end();
-    if (tmpDir) fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+  } finally {
+    if (tmpDir && !handedOff) sandbox.removeJobDir(tmpDir).catch(() => {});
   }
 });
 
@@ -751,7 +761,7 @@ app.post('/api/run/:id/input', requireAuth, (req, res) => {
 app.post('/api/run/:id/kill', requireAuth, (req, res) => {
   const run = ownRun(req, res);
   if (!run) return;
-  try { run.child.kill('SIGKILL'); } catch { /* gone */ }
+  run.stop();
   res.json({ ok: true });
 });
 
@@ -763,4 +773,14 @@ app.listen(PORT, () => {
   console.log(`Execution auth: ${supabaseAuthClient ? 'enabled' : 'DISABLED — set SUPABASE_URL/SUPABASE_ANON_KEY'}`);
   const rt = toolchain.describe();
   console.log(`Runtimes: C++ ${rt.cpp || 'NOT FOUND'} · Java ${rt.java || 'NOT FOUND'} · Python ${rt.python || 'NOT FOUND'}`);
+  if (!sandbox.user) {
+    console.warn('[WARN] SANDBOX_USER is not set: submitted code runs as this server\'s own OS user (env scrubbed, own working dir, but it can read any file this user can). Fine for local dev; the Docker image sets it.');
+    return;
+  }
+  // Prove the sudo rule works now rather than on the first student's run.
+  // Executions fail closed either way; this just makes a misconfiguration loud.
+  sandbox.run('id', ['-un'], { cwd: os.tmpdir(), timeoutMs: 10_000 }).then((r) => {
+    if (r.exitCode === 0 && r.output.trim() === sandbox.user) console.log(`Sandbox: submissions run as OS user '${sandbox.user}'`);
+    else console.error(`[ERROR] Sandbox self-check FAILED — every execution will fail until fixed: ${(r.error || r.output).trim()}`);
+  });
 });
