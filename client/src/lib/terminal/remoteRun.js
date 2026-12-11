@@ -1,9 +1,6 @@
 import { supabase } from '../supabase';
 
-// A C, C++ or Java program running on the DEVSPAXE server, talked to while it
-// runs (server: POST /api/run and friends): its output arrives as it's
-// printed, and each line you type is sent to it — so scanf / cin / Scanner
-// ask and wait the way they do in a real terminal.
+// A C, C++ or Java program running on the DEVSPAXE server (POST /api/run and friends), with output streamed back and typed lines sent in.
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 

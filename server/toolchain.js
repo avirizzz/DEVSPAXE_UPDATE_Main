@@ -1,13 +1,6 @@
 // Finds the real compilers/runtimes for /api/execute.
-//
-// On macOS, /usr/bin/g++, /usr/bin/java and /usr/bin/python3 are stubs: if
-// they can't find a real toolchain (or can't spawn it) they pop up the
-// "install developer tools / install a JDK" dialog — every single run. A
-// Homebrew JDK, for instance, is keg-only and invisible to /usr/bin/java.
-// So on macOS we locate the real binaries ourselves, straight from the
-// filesystem (no subprocess, so no dialog), and never call a stub unless
-// it's the only option. Elsewhere (Linux, the Docker image) PATH is honest
-// and we just look the command up on it.
+// macOS /usr/bin g++, java and python3 are stubs that pop up an install dialog and cannot see keg-only Homebrew JDKs,
+// so on macOS we locate real binaries on the filesystem (no subprocess). Elsewhere PATH is used.
 
 const fs = require('fs');
 const path = require('path');
@@ -47,8 +40,7 @@ function findCpp() {
     const gpp = newestFirst(list(path.join(prefix, 'bin')).filter((n) => /^g\+\+-\d+$/.test(n)));
     if (gpp.length) return { bin: path.join(prefix, 'bin', gpp[0]), args: [], label: `Homebrew ${gpp[0]}` };
   }
-  // Apple clang from the Command Line Tools or Xcode, pointed at its SDK
-  // (called directly, clang doesn't know where the system headers are).
+// Apple clang from the Command Line Tools or Xcode, pointed at its SDK (clang does not find system headers itself).
   const appleRoots = [
     { tools: '/Library/Developer/CommandLineTools/usr/bin', sdks: '/Library/Developer/CommandLineTools/SDKs', label: 'Apple clang (Command Line Tools)' },
     { tools: '/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin', sdks: '/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs', label: 'Apple clang (Xcode)' },
@@ -103,8 +95,7 @@ function findPython() {
   return bin ? { bin, label: bin } : null;
 }
 
-// Found tools are remembered; missing ones are looked for again next time,
-// so installing one doesn't need a server restart.
+// Found tools are cached; missing ones are retried so installing one needs no restart.
 const cache = {};
 const finders = { cpp: findCpp, java: findJava, python: findPython };
 function tool(name) {

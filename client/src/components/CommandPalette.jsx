@@ -13,14 +13,7 @@ import { getNotePrefs, setNotePrefs } from '../lib/notePrefs';
 import { getTypingPrefs, setTypingPrefs } from '../lib/typingPrefs';
 import { getSearchIndex, searchSnippet } from '../lib/api';
 
-/**
- * Jump anywhere, from anywhere — the thing a hierarchical axis bar can't
- * give you. Deep inside a note, Cmd/Ctrl+K and start typing a title; no
- * backing out through Subject → Notebook first.
- *
- * A real modal (unlike the Browse panel): traps focus, closes on Escape or
- * backdrop click, restores focus to whatever opened it.
- */
+/** Jump to any note from anywhere (Cmd/Ctrl+K). A real modal: traps focus, closes on Escape or backdrop click, restores focus. */
 
 function score(title, query) {
   const t = title.toLowerCase();
@@ -52,8 +45,7 @@ export default function CommandPalette({
   const inputRef = useRef(null);
   const listRef = useRef(null);
 
-  // Fresh, empty search every time it opens (state reset during render,
-  // not in an effect — no flash of the old query).
+  // Reset the search on open (during render, so the old query never flashes).
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) { setQuery(''); setActiveIdx(0); }

@@ -1,6 +1,6 @@
 // Line diffs for `diff` and `git diff`: unified format, 3 lines of context.
 
-const MAX_CELLS = 25_000_000; // past this the table would be too big — just say the files differ
+const MAX_CELLS = 25_000_000; // past this the table would be too big; just say the files differ
 
 /** → [{ op: ' ' | '-' | '+', line }] or null if too large */
 export function diffLines(a, b) {

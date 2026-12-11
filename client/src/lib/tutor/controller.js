@@ -1,19 +1,6 @@
-// Runs the tutor's skills against the bus: picks the code block to look at,
-// turns a SkillResult into a message and a hint pinned to the note, steps a
-// quiz along, climbs the hint ladder (locally for levels 0-2 of errors and
-// failing tests, through the AI beyond that), runs the scripted debug, the
-// examiner and the reviewer, and saves replies into the note. The panel calls
-// in here; nothing here renders.
-//
-// Work that awaits captures seq and noteId first, and drops its answer if
-// either changed (another note, or work marked stale) or the panel was closed.
-//
-// The new actions resolve to { skill, ok, code?, message, level? } (message is
-// the tutor message they pushed), or null when the work went stale.
-//
-// With the app registered (bus.registerTutorApp), typed text can also be an
-// app command (intents.js) or a request for the app agent (agent.js); those
-// are guarded by the agent's runId, not by seq or the note.
+// Runs the tutor's skills against the bus; the panel calls in here and nothing here renders.
+// Awaiting work captures seq and noteId and drops its answer if either changed or the panel closed.
+// App commands and agent requests are guarded by the agent's runId instead.
 
 import {
   getTutorState, pushMessage, setOverlay, setQuiz, getAnchor, currentTutorNote,
@@ -59,10 +46,9 @@ const FAILING = new Set(['fail', 'error']);
 const NOTE_EXCERPT_MAX = 2500;
 const DEFAULT_RETRY_SEC = 30;
 
-// ── dependencies (swapped in tests) ──
+// dependencies (swapped in tests)
 
-// api.js is loaded when an app tool first needs it (it reads Vite's env, so
-// it must not load with this module in Node).
+// api.js reads Vite's env, so it is loaded lazily to keep this module Node-importable.
 const loadApi = () => import('../api');
 const DEFAULT_DEPS = Object.freeze({ askTutor, askAgent, getStatus, now: () => Date.now(), api: null, waitForNote: undefined });
 let deps = { ...DEFAULT_DEPS };
@@ -74,7 +60,7 @@ export function __setControllerDeps(patch) {
   inflight.clear();
 }
 
-// ── staleness ──
+// staleness
 
 function snapshot() {
   const s = getTutorState();
@@ -97,10 +83,7 @@ function noteMessages() {
 }
 const AGENT_KINDS = new Set(['divider', 'actions', 'confirm', 'choices']);
 
-/**
- * The signal to work on: `blockId`'s when it has what `need` asks for (an
- * error, or a failing test), else the most recent one that does. Null if none.
- */
+/** The signal to work on: `blockId`'s when it has what `need` asks for (an error or a failing test), else the most recent one that does. */
 export function pickSignal(signals, need, blockId) {
   const has = NEEDS[need];
   if (!has) return null;
@@ -113,7 +96,6 @@ export function pickSignal(signals, need, blockId) {
   return best;
 }
 
-// What else the tutor could do, for a result that came up empty.
 function otherSkills(skill) {
   const list = signalList(getTutorState().signals);
   const out = [];
@@ -146,7 +128,7 @@ function deliver(result) {
 
 const say = (text, extra = {}) => pushMessage({ role: 'tutor', text, source: 'local', ...extra });
 
-// ── the AI's status ──
+// the AI's status
 
 /** Seconds left before the AI may be asked again after a rate limit; 0 when it may. */
 export function aiRetrySeconds() {
@@ -171,7 +153,7 @@ export async function refreshAiStatus() {
   return typeof st?.error === 'string' ? { connected, error: st.error } : { connected };
 }
 
-// ── what the AI is told ──
+// what the AI is told
 
 function codeOf(signal) {
   if (typeof signal?.getCode === 'function') {
@@ -276,7 +258,7 @@ function historyTurns(excludeIds) {
     .map((m) => ({ role: m.role, text: str(m.text) }));
 }
 
-// ── problems and the ledger ──
+// problems and the ledger
 
 // The block's error (or failing test) when it has one, else the newest error or failing test anywhere.
 function problemSignal(signals, blockId) {
@@ -314,8 +296,7 @@ function ledgerEntry(problemId) {
   }
 }
 
-// Make `problemId` the problem in hand (a different one starts at level 0 with
-// what the ledger remembers); the same one only gets the new mode and kind.
+// Make `problemId` the problem in hand; a different one starts at level 0 with what the ledger remembers.
 function beginProblem({ problemId, mode, kind, skill = null, blockId = null, debug }) {
   const s = session();
   if (s.problemId === problemId) {
@@ -329,8 +310,7 @@ function beginProblem({ problemId, mode, kind, skill = null, blockId = null, deb
   });
 }
 
-// A level was given on `problemId`: the session follows it, and the note's
-// ledger remembers the highest one (a read-only note just doesn't save it).
+// A level was given on `problemId`: the session follows it and the ledger keeps the highest (read-only notes skip the save).
 function recordLevel(problemId, mode, level, { fullAnswer = false } = {}) {
   const s = session();
   if (s.problemId === problemId) {
@@ -350,7 +330,7 @@ function recordLevel(problemId, mode, level, { fullAnswer = false } = {}) {
 
 const chatId = () => problemIdFor({ n: deps.now().toString(36) });
 
-// ── one AI reply ──
+// one AI reply
 
 function failureText(res) {
   if (res?.code === 'rate_limited') return busyText(retrySec(res));
@@ -361,9 +341,7 @@ function retrySec(res) {
   return Number.isFinite(n) && n > 0 ? n : DEFAULT_RETRY_SEC;
 }
 
-// Ask the AI for one reply. A pending message shows meanwhile and is replaced
-// by the reply (or by why there is none). The level the reply is filed under
-// is never above the one asked for.
+// Ask the AI for one reply; a pending message shows meanwhile. The filed level is never above the one asked for.
 async function aiTurn({ snap, kind, mode, level, problemId, message, context, excludeIds = [], target, title }) {
   const meta = { mode, kind, problemId };
   const wait = aiRetrySeconds();
@@ -408,7 +386,7 @@ async function aiTurn({ snap, kind, mode, level, problemId, message, context, ex
   return { ok: true, message: msg, level: given };
 }
 
-// ── hints ──
+// hints
 
 function alreadyHinted(problemId) {
   return noteMessages().some((m) => m.role === 'tutor' && m.kind === 'hint' && m.problemId === problemId && !m.pending && !m.error && Number.isInteger(m.level));
@@ -521,7 +499,7 @@ export async function followUp(messageId, text) {
   return r && { skill: 'followup', ...r };
 }
 
-// ── modes ──
+// modes
 
 function enterMode(mode, { blockId } = {}) {
   const s = session();
@@ -537,11 +515,7 @@ function enterMode(mode, { blockId } = {}) {
   }
 }
 
-/**
- * Switch to 'tutor', 'examiner' or 'reviewer' (the panel's tabs). Only the mode
- * changes: the conversation, and the selection it is about, carry on, and
- * nothing is posted (the tabs say what each mode does). False for anything else.
- */
+/** Switch mode (the panel's tabs). Only the mode changes; the conversation and selection carry on and nothing is posted. False for an invalid mode. */
 export function switchMode(mode) {
   if (!MODES.includes(mode)) return false;
   if (session().mode !== mode) patchSession({ mode });
@@ -599,7 +573,7 @@ export function startReview({ blockId } = {}) {
   return review({ blockId });
 }
 
-// ── the scripted debug ──
+// the scripted debug
 
 function locate(signal) {
   if (!hasError(signal)) return null;
@@ -682,7 +656,7 @@ export function endDebug() {
   if (session().debug) patchSession({ debug: null });
 }
 
-// ── saving into the note ──
+// saving into the note
 
 /** Save a tutor message into the note as a callout. True when it is (or already was) saved. */
 export function saveToNote(messageId) {
@@ -705,7 +679,7 @@ export function saveToNote(messageId) {
   return true;
 }
 
-// ── skills, requests and typed messages ──
+// skills, requests and typed messages
 
 /** Start a quiz on the open note, or say why there can't be one. */
 export function startQuiz() {
@@ -729,20 +703,14 @@ function runAiSkill(skillId, { blockId, message, userId } = {}) {
   return review({ blockId, message, userId });
 }
 
-/**
- * Run one skill. error/test/quiz resolve to their SkillResult; hint, debug,
- * design and review to { skill, ok, code?, message }. Null for an unknown
- * skill, a local skill with no result, or work that went stale.
- */
+/** Run one skill. error/test/quiz resolve to their SkillResult; hint, debug, design and review to { skill, ok, code?, message }. Null for an unknown or stale skill. */
 export async function runSkill(skillId, { blockId, testId } = {}) {
   if (skillId === 'quiz') return startQuiz();
   if (AI_SKILLS.has(skillId)) return runAiSkill(skillId, { blockId });
   if (!Object.hasOwn(NEEDS, skillId)) return null;
   const snap = snapshot();
   const signals = getTutorState().signals;
-  // Asked for without a block ("why is my code failing", /error): an error and
-  // a failing test both answer "what went wrong", so when only the other one
-  // is there, that one runs instead of a dead end.
+  // With no block: an error and a failing test both answer "what went wrong", so run whichever exists.
   const skill = blockId == null && !pickSignal(signals, skillId) && pickSignal(signals, OTHER[skillId]) ? OTHER[skillId] : skillId;
   const signal = pickSignal(signals, skill, blockId);
   // the testId only means something on the block it came from
@@ -759,7 +727,7 @@ export function runRequest(req) {
   return runSkill(req.skill, { blockId: req.blockId, testId: req.testId });
 }
 
-// ── the app: intents and the agent ──
+// the app: intents and the agent
 
 const NOT_IN_APP = 'That works from the app, where your notes are.';
 const INTENT_HELP = {
@@ -856,9 +824,7 @@ async function converse(text, userId, snap) {
   return { skill: kind, ...r };
 }
 
-// Anything typed with a selection attached: the AI answers it with the selection
-// as context, in the current mode. The selection moves onto the conversation (session.about)
-// so follow-ups keep it, and comes off the composer.
+// Anything typed with a selection: the AI answers with it as context. It moves onto the conversation (session.about) so follow-ups keep it.
 async function explainSelection(text, userId, snap, sel) {
   const s = session();
   setSession({ problemId: chatId(), mode: s.mode, kind: 'explain', blockId: sel.blockId ?? null, about: sel });
@@ -870,9 +836,7 @@ async function explainSelection(text, userId, snap, sel) {
   return r ? { skill: 'explain', ...r } : null;
 }
 
-// Skills the agent path still runs locally: a sure error/test route when a
-// block has an error or a failing test (either: runSkill runs the one that is
-// there), and a quiz on the open note.
+// Skills the agent path still runs locally: a sure error/test route when a block has one, and a quiz on the open note.
 function localSkillFor(route, flags) {
   if (!route?.confident) return null;
   if (Object.hasOwn(NEEDS, route.skill) && (flags.hasError || flags.hasFailing)) return route.skill;
@@ -880,12 +844,10 @@ function localSkillFor(route, flags) {
   return null;
 }
 
-// ── which typed messages the agent gets ──
+// which typed messages the agent gets
 
-// The note tutor is in the middle of something the next message is probably
-// about: a block's error or failing test, a design or a review, the scripted
-// debug, or a selection. A plain conversation (a `chat:` problem with none of
-// those) is not, so an app request after one still reaches the agent.
+// The note tutor is mid-task (block error, failing test, design, review, debug or a selection), so the next message is probably about it.
+// A plain conversation is not, so an app request after one still reaches the agent.
 function workingOnProblem(s = session()) {
   if (!s.problemId) return false;
   return !s.problemId.startsWith('chat:') || s.debug != null || s.about != null || s.blockId != null || s.skill != null;
@@ -906,15 +868,13 @@ function looksAppRelated(text) {
   return APP_VERB.test(text) && !isConceptQuestion(text);
 }
 
-// On a note the agent takes only app requests (the note tutor, with the code
-// and the note, takes the rest). On the home page it takes everything but a
-// plain knowledge question, which one tutor reply answers.
+// On a note the agent takes only app requests; on the home page everything but a plain knowledge question.
 function wantsAgent(text) {
   if (getTutorState().available) return looksAppRelated(text);
   return !isConceptQuestion(text) || APP_NOUN.test(text);
 }
 
-// ── small talk, answered here ──
+// small talk, answered here
 
 const SMALL_TALK = [
   [/^(?:hi|hello|hey|yo|good (?:morning|evening))$/i, 'Hi! Ask me about your notes or your code, or say "what can you do".'],
@@ -935,10 +895,7 @@ export const HELP_TEXT = [
 // what trails a short message: punctuation, symbols and emoji (with their joiners)
 const TRAILING = /(?:[\s\p{P}\p{S}\p{Extended_Pictographic}]|\u200d|\ufe0f)+$/u;
 
-// The canned answer to a greeting, a thanks, or "what can you do"; null for anything else.
-// A bare "help" is the help text only when nothing is wrong (else a block's
-// error or failing test is what it asks about) and nothing is selected (else
-// it is about the selection).
+// Canned answer to a greeting, thanks or "what can you do"; null otherwise. A bare "help" gives the help text only with no error and no selection.
 function smallTalkReply(text, { flags, sel }) {
   const t = text.replace(TRAILING, '').replace(/\s+/g, ' ').trim();
   if (!t) return null;
@@ -949,16 +906,9 @@ function smallTalkReply(text, { flags, sel }) {
 }
 
 /**
- * A message typed into the panel. A pending confirm is declined and a running
- * agent stopped first. Then: 1) a slash command runs at once (/open, /new,
- * /due as app intents); 2) with the app there, a plain app command (intents.js)
- * runs through the confirm gate; 3) an answer to the running debug goes to it;
- * 4) small talk and "what can you do" are answered here; 5) with the app there,
- * nothing selected and no problem in hand (workingOnProblem), a sure local
- * error/test/quiz route runs, and the app agent takes what wantsAgent gives it;
- * 6) everything else goes to the note tutor: with a selection, the AI about
- * it; else a skill the local router is sure of, the AI when nothing is sure,
- * or what's possible without it.
+ * A message typed into the panel. A pending confirm is declined and a running agent stopped first. Then, in order:
+ * slash commands, plain app commands (confirm-gated), answers to a running debug, small talk, the app agent
+ * (when nothing is selected or in hand), and finally the note tutor (selection, local router, AI, or offline fallback).
  */
 export async function handleUserText(text) {
   const t = str(text).trim();
@@ -1027,7 +977,7 @@ export async function handleUserText(text) {
   return { skill: 'fallback', ok: false, title: FALLBACK_TEXT, hints: [FALLBACK_TEXT], target: null, suggestions };
 }
 
-// ── the quiz ──
+// the quiz
 
 /** Check an answer to the current question. Returns { correct, close, expected }, or null with no question open. */
 export function answerQuiz(given) {

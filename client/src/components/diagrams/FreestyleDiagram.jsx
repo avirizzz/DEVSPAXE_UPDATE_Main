@@ -20,12 +20,8 @@ const WIDTHS = [['Thin', 1], ['Medium', 2], ['Thick', 4], ['Heavy', 6]];
 let clipboard = null; // { strokes, shapes, labels, groups, bounds, pastes }
 const DEFAULT_W = 720;
 const DEFAULT_H = 400;
-// Canvas presets: bigger canvases are drawn at the same on-screen width, so
-// everything on them appears smaller — pick one that fits what you're drawing.
-// Canvas sizing. "Fit to block" (the default for new drawings) makes the
-// canvas exactly as big as the block, at 1:1 — resizing the block gives you
-// more room rather than zooming. A fixed size can be anything up to
-// MAX_CANVAS, shown fitted to the block or at a zoom level (it scrolls).
+// Canvas sizing: "Fit to block" (default) makes the canvas as big as the block at 1:1; a fixed size up to MAX_CANVAS
+// is shown fitted to the block or zoomed (it scrolls).
 const MAX_CANVAS = 4000;
 const MIN_CANVAS_W = 320;
 const MIN_CANVAS_H = 200;
@@ -203,7 +199,7 @@ export function FreestyleDiagram({ data, updateData: saveData }) {
   // Inline text editor: { i, value, cx, cy, size, w, scale } for an existing label, or { create: {x, y}, ... } for a new one
   const [editing, setEditing] = useState(null);
   const editRef = useRef(null);
-  // ── canvas size ──
+  // canvas size
   const rootRef = useRef(null);
   const toolbarRef = useRef(null);
   const hintRef = useRef(null);
@@ -242,14 +238,11 @@ export function FreestyleDiagram({ data, updateData: saveData }) {
   const dispH = (H * dispW) / W;
   const [customOpen, setCustomOpen] = useState(false);
   const [custom, setCustom] = useState({ w: '', h: '' });
-  // In-progress drawing/dragging lives here, not in saved data — committed
-  // once on pointer up instead of writing (and autosaving) on every move.
+  // In-progress drawing and dragging live here and are committed once on pointer up.
   const live = useRef(null);
   const [, repaint] = useState(0);
 
-  // Undo/redo history: a snapshot of the drawing before every change —
-  // drawing, moving, resizing, editing text, deleting, clearing, resizing the
-  // canvas — so Undo puts back exactly what was there.
+  // Undo/redo history: a snapshot of the drawing before every change.
   const history = useRef({ past: [], future: [] });
   const [, setHistoryTick] = useState(0);
   const snapshot = () => ({ strokes: data.strokes || [], shapes: data.shapes || [], labels: data.labels || [], groups: data.groups || {}, cw: data.cw, ch: data.ch, fit: data.fit, zoom: data.zoom });
@@ -590,8 +583,7 @@ export function FreestyleDiagram({ data, updateData: saveData }) {
     setSelection([]);
   };
 
-  // ── selection actions (menus + shortcuts). Each takes the selection it
-  // acts on explicitly: a right-click selects and acts in the same moment.
+  // selection actions: each takes the selection explicitly, since a right-click selects and acts at once
   const keysOf = (sel) => new Set(sel.map((q) => keyOf(q.k, q.i)));
   const pick = (sel) => {
     const keys = keysOf(sel);
@@ -742,8 +734,7 @@ export function FreestyleDiagram({ data, updateData: saveData }) {
 
   const allItems = () => KINDS.flatMap((k) => ({ strokes, shapes, labels })[k].map((_, i) => ({ k, i })));
 
-  // Commit using the last position we actually saw — never a made-up
-  // (0, 0), which is where shapes used to land when the pointer left the canvas.
+  // Commit at the last position actually seen, never a made-up (0, 0).
   const onUp = () => {
     const l = live.current;
     live.current = null;
@@ -770,7 +761,7 @@ export function FreestyleDiagram({ data, updateData: saveData }) {
     } else redraw();
   };
 
-  // ── inline text editing ──
+  // inline text editing
   const slotsOf = (i) => {
     const g = labels[i]?.g;
     return g ? labels.flatMap((t, j) => (t.g === g && t.slot ? [j] : [])) : [i];
@@ -898,7 +889,7 @@ export function FreestyleDiagram({ data, updateData: saveData }) {
     setForm({ type: groups[gid].type, params: groups[gid].params, gid, error: '' });
   };
 
-  // ── canvas size actions ──
+  // canvas size actions
   const fitToBlock = () => updateData({ fit: true, ch: data.ch || H });
   const fixedSize = (w, h) => updateData({ fit: false, cw: w, ch: h });
   const openCustom = () => { setCustom({ w: String(W), h: String(H) }); setCustomOpen(true); };
@@ -921,7 +912,7 @@ export function FreestyleDiagram({ data, updateData: saveData }) {
   };
   const sizeId = `${W}x${H}`;
 
-  // ── right-click ──
+  // right-click
   const menu = useContextMenu();
   const onContextMenu = (e) => {
     const p = pointFrom(e);

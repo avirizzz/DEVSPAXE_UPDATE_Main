@@ -1,5 +1,4 @@
-// Groq client: model fallback, rate limits, timeouts, quota headers, and
-// that the API key never escapes into errors or logs. All fetches are fake.
+// Groq client: fallback, rate limits, timeouts, quota headers, and no key leaks. All fetches are fake.
 const { test, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { chat, parseDuration, ENDPOINT } = require('../tutor/groq');
@@ -124,7 +123,7 @@ test('parseDuration handles Groq reset formats', () => {
   assert.equal(parseDuration(null), null);
 });
 
-// --- secret handling -------------------------------------------------------
+// secret handling
 const methods = ['log', 'error', 'warn', 'info', 'debug', 'trace'];
 const originals = {};
 let logged = [];
@@ -162,7 +161,7 @@ test('the key never appears in errors or console output', async () => {
   assert.equal(logged.length, 0, 'groq client must not log');
 });
 
-// ─── Tools ─────────────────────────────────────────────────────────────────────
+// Tools
 
 const TOOL = { name: 'open_note', description: 'Open a note.', parameters: { type: 'object', properties: { noteId: { type: 'string' } }, required: ['noteId'], additionalProperties: false } };
 const toolOk = (calls, content = null) => ({ status: 200, body: { choices: [{ message: { content, tool_calls: calls } }] } });

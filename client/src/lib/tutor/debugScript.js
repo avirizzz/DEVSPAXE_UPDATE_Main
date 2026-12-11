@@ -1,7 +1,4 @@
-// A scripted debugging conversation: six questions, from what the student
-// expected to the root cause, each pointing at the part of the block to look
-// at. Pure: sessions are plain data, every call returns a new one, nothing is
-// mutated. No DOM, no React, safe to import in Node.
+// Scripted debugging conversation: six questions, from what the student expected to the root cause. Pure data in, new session out.
 
 import { hasError } from './skills';
 
@@ -79,12 +76,8 @@ export function startDebug(signal, opts = {}) {
 
 /**
  * advanceDebug(session, answer, signal, { line, locate }) → same shape as startDebug.
- * A blank, very short or "idk" answer asks the same step again (reask: true).
- * Otherwise the answer is kept and the next step is asked; the 'log' step is
- * skipped (and the student told so) when `signal` has no error. After the
- * last step done is true and `question` is the closing message (target null).
- * canEscalate is true from step 3 on, and once done. A session that is not a
- * debug session starts over.
+ * A blank, very short or "idk" answer re-asks the step (reask: true). The 'log' step is skipped when `signal` has no error.
+ * After the last step done is true and `question` is the closing message (target null). canEscalate is true from step 3 on.
  */
 export function advanceDebug(session, answer, signal, opts = {}) {
   if (!sessionOk(session)) return startDebug(signal, opts);

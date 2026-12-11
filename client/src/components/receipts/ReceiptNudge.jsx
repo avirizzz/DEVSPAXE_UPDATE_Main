@@ -4,11 +4,7 @@ import { getReceipts, printedToday, tauntFor } from '../../lib/receipts';
 import { localDay } from '../../lib/api';
 import { useTypingPrefs } from '../../lib/typingPrefs';
 
-/**
- * A nudge in the corner when nothing's been rung up today: one teasing
- * line, a button that opens the till, and "Not now" (which keeps it away
- * for the rest of the day). Appears a few seconds after the app opens.
- */
+/** Corner nudge when nothing has been logged today; "Not now" hides it for the day. Appears a few seconds after the app opens. */
 const DISMISS_KEY = 'devspaxe_receipt_nudge_dismissed';
 const readDismissed = () => { try { return localStorage.getItem(DISMISS_KEY); } catch { return null; } };
 

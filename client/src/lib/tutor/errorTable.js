@@ -9,7 +9,7 @@ const q = (src) => new RegExp(src.replaceAll('<Q1>', Q1).replaceAll('<Q2>', Q2))
 const lastWord = (s) => (String(s).match(/[\w$]+$/) || [''])[0];
 
 export const ERROR_TABLE = [
-  // ---- generic, but must win over language entries ----
+  // generic, but must win over language entries
   {
     id: 'timeout', langs: ['*'], test: /timed out \(\d+s limit\)/,
     kind: 'Your program ran out of time and was stopped.',
@@ -17,7 +17,7 @@ export const ERROR_TABLE = [
     question: 'Look at your loops: what changes each time round, and when does the loop condition become false?',
   },
 
-  // ---- Python ----
+  // Python
   {
     id: 'py-indentation', langs: ['python'], test: /IndentationError/,
     kind: 'Python found a line whose indentation does not fit with the lines around it.',
@@ -154,7 +154,7 @@ export const ERROR_TABLE = [
     question: 'What exact file name does your code open, and does a file with that name exist where the code runs?',
   },
 
-  // ---- C / C++ ----
+  // C / C++
   {
     id: 'cpp-undeclared', langs: ['cpp', 'c'], test: q('error: <Q1>([^\\u2019\']+)<Q2> was not declared in this scope|error: use of undeclared identifier <Q1>([^\\u2019\']+)<Q2>'),
     symbol: (m) => m[1] || m[2],
@@ -244,7 +244,7 @@ export const ERROR_TABLE = [
     question: 'Can you follow each path through this function and see a return at the end of every one?',
   },
 
-  // ---- Java ----
+  // Java
   {
     id: 'java-symbol', langs: ['java'], test: q('cannot find symbol(?:[\\s\\S]{0,300}?symbol:\\s+(?:variable|method|class)\\s+(\\w+))?'),
     symbol: (m) => m[1] || '',
@@ -334,7 +334,7 @@ export const ERROR_TABLE = [
     question: 'What condition makes this method stop calling itself, and does every call get closer to it?',
   },
 
-  // ---- JavaScript ----
+  // JavaScript
   {
     id: 'js-before-init', langs: ['javascript'], test: /ReferenceError: Cannot access '([\w$]+)' before initialization/,
     symbol: (m) => m[1],
@@ -388,7 +388,7 @@ export const ERROR_TABLE = [
     question: 'What is the value you loop over here, and where does it come from?',
   },
 
-  // ---- generic fallbacks ----
+  // generic fallbacks
   {
     id: 'out-of-memory', langs: ['*'], test: /\bKilled\b|MemoryError|OutOfMemoryError|out of memory/i,
     kind: 'Your program used too much memory and was stopped.',

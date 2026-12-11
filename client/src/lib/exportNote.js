@@ -1,10 +1,4 @@
-/**
- * Get a note out of DEVSPAXE — Markdown, JSON, or a print-to-PDF view.
- *
- * Works from the continuous document (Tiptap/ProseMirror JSON) so prose
- * and embeds come out in the order they appear in the note. Embeds are
- * resolved through `getBlock(id)` to their rows (code text, diagram data…).
- */
+/** Export a note as Markdown, JSON, or a print-to-PDF view, from the Tiptap document; embeds resolve via `getBlock(id)`. */
 
 import { renderMath } from './mathText';
 import { DIAGRAM_TEMPLATES } from '../components/diagrams/templates';
@@ -12,8 +6,7 @@ import { describeAutomaton, isTocKind, transitionGrid, formalParts } from './aut
 import { automatonSvg } from '../components/diagrams/automatonGeometry';
 import { calloutLabel } from './tutor/noteStore';
 
-// Exports are dark (black page, white text) unless the person picks light.
-// Set by each export call; everything below reads it while that call runs.
+// Exports are dark unless the person picks light; set by each export call.
 let exportTheme = 'dark';
 const THEMES = {
   dark: { bg: '#000000', fg: '#f5f5f5', muted: '#a3a3a3', border: '#3a3a3a', codeBg: '#111111', inlineCodeBg: '#1c1c1c', link: '#93c5fd', quote: '#555555' },
@@ -46,8 +39,7 @@ const fence = (text) => {
   return '`'.repeat(longest + 1);
 };
 
-// A compact text form of a diagram's current data — enough to be useful in
-// a Markdown or PDF export, where the interactive diagram can't go.
+// A compact text form of a diagram's data, for exports where the interactive diagram can't go.
 function describeDiagram(content) {
   const type = content?.diagramType || 'diagram';
   const label = DIAGRAM_TEMPLATES[type]?.label || 'Diagram';
@@ -71,7 +63,7 @@ function describeDiagram(content) {
   return { label, body, steps, name: content?.title };
 }
 
-// --- State diagrams: the drawing and its transition table, as two blocks ---
+// State diagrams
 
 const automatonData = (c) => c?.base || c?.snapshots?.[0] || c?.data || {};
 
@@ -121,7 +113,7 @@ function automatonHtml(c) {
   return figure + table;
 }
 
-// --- Markdown -----------------------------------------------------------
+// Markdown
 
 function inlineToMarkdown(nodes = []) {
   return nodes.map((n) => {
@@ -233,7 +225,7 @@ export function exportMarkdown(title, doc, getBlock, { theme = 'dark' } = {}) {
   downloadBlob(`${sanitizeFilename(title)}.md`, `# ${title || 'Untitled Note'}\n\n${body}\n`, 'text/markdown');
 }
 
-// --- JSON (lossless) -------------------------------------------------------
+// JSON (lossless)
 
 export function exportJSON(title, doc, getBlock) {
   const blocks = {};
@@ -249,7 +241,7 @@ export function exportJSON(title, doc, getBlock) {
   downloadBlob(`${sanitizeFilename(title)}.json`, JSON.stringify(payload, null, 2), 'application/json');
 }
 
-// --- PDF via print view ------------------------------------------------------
+// PDF via print view
 
 const alignStyle = (node) => (['center', 'right', 'justify'].includes(node.attrs?.textAlign) ? ` style="text-align:${node.attrs.textAlign}"` : '');
 
@@ -322,8 +314,7 @@ export function blockToHtml(node, getBlock) {
   }
 }
 
-// Opens a print view and invokes the browser's print dialog — "Save as
-// PDF" there is the dependency-free path to a real PDF.
+// Opens a print view and the print dialog; "Save as PDF" is the dependency-free route to a PDF.
 export function exportPDF(title, doc, getBlock, { theme = 'dark' } = {}) {
   exportTheme = THEMES[theme] ? theme : 'dark';
   const T = THEMES[exportTheme];

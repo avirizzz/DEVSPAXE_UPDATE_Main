@@ -1,6 +1,4 @@
-// The hint ladder: how much help a hint gives, from a question back to the
-// student (0) up to the code itself (6, only on purpose). Pure: no DOM, no
-// React, safe to import in Node.
+// The hint ladder: how much help a hint gives, from a question (0) up to the code itself (6, only on purpose). Pure.
 
 export const LEVELS = Object.freeze([
   { level: 0, label: 'Think first', description: 'Questions that help you form a hypothesis of your own.' },
@@ -20,12 +18,7 @@ const PROBLEM_ID_MAX = 80;
 
 const toInt = (n) => (typeof n === 'number' && Number.isFinite(n) ? Math.trunc(n) : null);
 
-/**
- * nextLevel(level, { allowSolution }) → the level after `level`.
- * Capped at 5, or at 6 when allowSolution is true. Anything that is not a
- * finite number counts as "no level yet", so the next one is 0; negative
- * levels clamp to that too.
- */
+/** nextLevel(level, { allowSolution }) → the next level, capped at 5 (6 with allowSolution). Non-numbers and negatives count as no level yet. */
 export function nextLevel(level, { allowSolution = false } = {}) {
   const n = toInt(level);
   const cap = allowSolution === true ? MAX_LEVEL : MAX_HINT_LEVEL;
@@ -44,12 +37,7 @@ export function localCanServe(skill, level) {
 // with the question, then points, then explains.
 const HINT_FOR_LEVEL = Object.freeze({ 0: 2, 1: 0, 2: 1 });
 
-/**
- * localHintFor(result, level) → string | null
- * The hint for that level from a local SkillResult, or null when the result
- * did not find anything (ok !== true: its hint is a status line, not a step),
- * the level is not 0-2, or that hint is missing or blank.
- */
+/** localHintFor(result, level) → string | null. Null when the result found nothing (ok !== true), the level is not 0-2, or that hint is blank. */
 export function localHintFor(result, level) {
   if (!result || typeof result !== 'object' || result.ok !== true || !Array.isArray(result.hints)) return null;
   if (toInt(level) !== level || !Object.hasOwn(HINT_FOR_LEVEL, level)) return null;

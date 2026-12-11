@@ -1,6 +1,4 @@
-// Shared look and labels for the tutor panel's pieces. No logic lives here.
-// The panel reads as a conversation: no cards, no inner boxes. Hierarchy comes
-// from spacing, type size and tone; actions are quiet inline text links.
+// Shared look and labels for the tutor panel. No logic.
 import { LEVELS } from '../../lib/tutor/ladder';
 
 export const focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent';

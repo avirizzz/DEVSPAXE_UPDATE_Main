@@ -1,11 +1,7 @@
-// Quiz builder: turns a Tiptap/ProseMirror JSON doc into cloze and term
-// questions drawn from the student's own note. Pure: no DOM, no React.
-//
-// Every question carries `source.quote`, an exact substring of one textblock's
-// plain text, so the UI can find it again with textContent.indexOf.
+// Quiz builder: turns a Tiptap/ProseMirror doc into cloze and term questions from the student's own note. Pure.
+// Every question carries `source.quote`, an exact substring of one textblock's plain text, so the UI can find it with textContent.indexOf.
 
-// Mirrors EMBED_NODE_TYPES in components/editor/legacyDoc.js (that module pulls
-// in Tiptap, which this one must not). Anything named *Embed is skipped too.
+// Mirrors EMBED_NODE_TYPES in components/editor/legacyDoc.js (which pulls in Tiptap). Anything named *Embed is skipped too.
 const EMBED_TYPES = new Set([
   'codeEmbed', 'pseudocodeEmbed', 'imageEmbed', 'diagramEmbed', 'webprojectEmbed',
   'datasetEmbed', 'pipelineEmbed', 'dockerEmbed', 'kubeEmbed', 'terminalEmbed',
@@ -22,9 +18,7 @@ const NOT_TERMS = new Set(['this', 'that', 'it', 'there', 'here', 'which', 'who'
 
 const isSkipped = (type) => SKIP_TYPES.has(type) || EMBED_TYPES.has(type) || /Embed$/.test(type || '');
 
-// A textblock's inline content is split into runs of contiguous text. Inline
-// atoms (math, internal links) and hard breaks end a run, because we cannot
-// know what they contribute to textContent; a quote never spans one.
+// Inline atoms (math, internal links) and hard breaks end a run, since their textContent contribution is unknown; a quote never spans one.
 function segmentsOf(block) {
   const segs = [];
   let cur = null;

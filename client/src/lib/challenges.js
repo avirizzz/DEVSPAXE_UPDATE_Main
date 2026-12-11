@@ -1,11 +1,4 @@
-/**
- * Daily Challenges: one DSA problem and one system-design MCQ a day, kept in a
- * "Daily Challenges" subject. Pure picking/doc-building logic plus a little
- * orchestration against an injected api, so it can be tested without Supabase.
- *
- * A log row: { day, kind: 'dsa'|'sys', challenge_id, status: 'served'|'started'|'done',
- *   note_id, answer, correct }
- */
+/** Daily Challenges: one DSA problem and one system-design MCQ a day. Log row: { day, kind, challenge_id, status, note_id, answer, correct }. */
 
 import { dsaStarter, dsaStarters, dsaHarness, dsaHarnesses, dsaSignature, dsaParams, inferType, pyIdent, legacyPythonStarter, STARTER_LANGUAGES, STARTER_VERSION } from './challengeStarters';
 
@@ -24,7 +17,7 @@ export function loadSysDesign() {
   return sysPromise;
 }
 
-// ── picking ──
+// Picking
 
 /** Today's challenge of one kind, or null once the whole bank is done. */
 export function pickToday(log, today, items, kind) {
@@ -42,7 +35,7 @@ export function pickToday(log, today, items, kind) {
   return next || null;
 }
 
-// ── DSA starter code (see challengeStarters.js) ──
+// DSA starter code (see challengeStarters.js)
 
 export { dsaStarter, dsaStarters, dsaHarness, dsaHarnesses, dsaSignature, dsaParams, inferType, pyIdent, STARTER_LANGUAGES, STARTER_VERSION };
 
@@ -53,7 +46,7 @@ export function dsaTestCases(item) {
   return (item.tests || []).map((t, i) => ({ id: `t${i + 1}`, stdin: JSON.stringify(t.in), expected: JSON.stringify(t.out) }));
 }
 
-// ── note docs ──
+// Note docs
 
 const text = (t, marks) => ({ type: 'text', text: t, ...(marks && { marks }) });
 const para = (...content) => ({ type: 'paragraph', content: content.filter(Boolean) });
@@ -122,7 +115,7 @@ export function sysDoc(item, choice) {
   return { type: 'doc', content };
 }
 
-// ── orchestration ──
+// Orchestration
 
 /** Finds or creates the "Daily Challenges" subject and a notebook under it. */
 export async function ensureNotebook(api, { subjects = [], notebooks = [] }, title) {
@@ -145,18 +138,13 @@ export const LEGACY_RUNNER = '# --- runner: reads the test input from stdin, do 
 const isCurrent = (content) => !!content?.starters && !!content.harness && content.starterVersion === STARTER_VERSION;
 const allTexts = (content) => [content.text, ...Object.values(content.drafts || {})].filter((t) => typeof t === 'string');
 
-/**
- * A challenge block's content brought up to the current starters: the short
- * starter per language plus the hidden harness. Text and drafts the student
- * never touched (still an older starter) become the new starter; anything they
- * wrote stays, and since it carries its own runner it keeps running as it is.
- */
+/** Brings a challenge block up to the current starters; text the student wrote is kept. */
 export function upgradeChallengeContent(content, language, item) {
   const current = content || {};
   const lang = language === 'c++' ? 'cpp' : language;
   const starters = dsaStarters(item);
   const legacy = legacyPythonStarter(item);
-  // An older starter for that language, or the Python-only one (which used to follow the block into any language).
+  // An older starter for that language, or the Python-only one.
   const stale = (t, l) => sameCode(t, legacy) || (current.starters?.[l] != null && sameCode(t, current.starters[l]));
   const next = { ...current, starters, harness: dsaHarnesses(item), starterVersion: STARTER_VERSION };
   const drafts = Object.fromEntries(Object.entries(current.drafts || {}).filter(([l, t]) => !stale(t, l)));
@@ -173,10 +161,7 @@ export function upgradeChallengeContent(content, language, item) {
   return next;
 }
 
-/**
- * Brings a challenge's code block up to date when its note is reopened (see
- * upgradeChallengeContent). Returns the block, updated or not.
- */
+/** Brings a challenge block up to date when its note is reopened; returns the block. */
 export async function ensureStarters(api, block, item) {
   if (!block?.id || isCurrent(block.content)) return block;
   const next = upgradeChallengeContent(block.content, block.language, item);
@@ -210,11 +195,7 @@ function findItem(content, list) {
   return null;
 }
 
-/**
- * Heals an out-of-date challenge block wherever it is opened: finds its
- * problem and upgrades the content (see upgradeChallengeContent). Returns the
- * new content, or null when there is nothing to do.
- */
+/** Upgrades an out-of-date challenge block wherever it is opened; returns new content or null. */
 export async function healChallengeContent(content, language, items) {
   if (!needsHeal(content)) return null;
   const list = items || (await loadDsa());
@@ -232,7 +213,6 @@ export async function healChallengeContent(content, language, items) {
 export async function startDsa(api, ctx, item, today) {
   const row = ctx.row;
   if (row?.note_id) {
-    // A note from before the other languages had starters gets them now.
     // Best effort: reopening must not fail over it.
     try {
       const blocks = (await api.getBlocks?.(row.note_id)) || [];

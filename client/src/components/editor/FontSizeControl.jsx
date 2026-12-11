@@ -5,14 +5,7 @@ import {
   clampFontSize, formatFontSize, selectionFontSize, stepFontSize,
 } from './FontSize';
 
-/**
- * Word's font size box: type any size (1–400pt) and press Enter, pick one
- * from the list, or grow/shrink a step. Shows the size under the cursor,
- * and goes blank when the selection mixes sizes.
- *
- * Every button uses onMouseDown+preventDefault so clicking it doesn't take
- * focus (and the selection) away from the editor.
- */
+/** Word-style font size box (1–400pt): type, pick or step. Blank when the selection mixes sizes. Buttons use onMouseDown+preventDefault so the editor keeps focus. */
 export default function FontSizeControl({ editor, inputRef: externalRef, className = '' }) {
   const [draft, setDraft] = useState(null); // string while typing, null otherwise
   const [open, setOpen] = useState(false);

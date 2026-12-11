@@ -8,7 +8,7 @@ await page.goto(process.env.E2E_LAB + 'lab.html', { waitUntil: 'networkidle0' })
 const dk = await page.waitForSelector('[data-type=dockerEmbed]');
 await page.waitForFunction(() => document.querySelector('[data-type=dockerEmbed] .monaco-editor') && document.querySelector('[data-type=kubeEmbed] .monaco-editor'), { timeout: 20000 });
 const btnIn = async (el, label) => el.$(`xpath/.//button[normalize-space()="${label}"]`);
-// ── Docker
+// Docker
 ok(await dk.evaluate((b) => /\d+\/\d+ checks pass/.test(b.textContent)), 'Docker: score shown: ' + await dk.evaluate((b) => b.textContent.match(/\d+\/\d+ checks pass/)?.[0]));
 await page.evaluate(async () => { const { DOCKER_TEMPLATES } = await import('/src/lib/dockerfile.js'); window.__store.patch('dk1', { content: { dockerfile: DOCKER_TEMPLATES.find((t) => t.id === 'node-bad').dockerfile, dockerignore: '' } }); }); await wait(300);
 await (await dk.$('xpath/.//button[@role="tab" and starts-with(normalize-space(), "Checks")]')).click(); await wait(150);
@@ -34,7 +34,7 @@ ok((b2.match(/CACHED/g) || []).length >= 4 && /rebuilt: your code changed/.test(
 await dk.screenshot({ path: `${process.env.E2E_OUT}/docker-build.png` });
 await (await dk.$('xpath/.//button[@role="tab" and normalize-space()="docker run explained"]')).click(); await wait(150);
 ok(await dk.evaluate((b) => /docker run --rm -p 8080:3000 my-app/.test(b.textContent) && /Runs as\s*node/.test(b.textContent)), 'Run panel: docker run line, user node');
-// ── Kubernetes
+// Kubernetes
 const k = await page.$('[data-type=kubeEmbed]');
 ok(await k.evaluate((b) => /Valid/.test(b.textContent)), 'K8s template valid');
 await (await btnIn(k, 'Apply')).click();

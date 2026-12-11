@@ -1,16 +1,9 @@
 import { supabase } from './supabase';
 
 /**
- * Study receipts: one slip per study session, "printed" from the home
- * page's terminal and kept in the Vault, month by month.
- *
- * A receipt: { id, day: 'YYYY-MM-DD', number, items: [{ label, minutes }],
- *   note, stats: { notesTouched, streak }, printed_at }
- *
- * Stored in the `receipts` table (section 14 of RUN_THIS_IN_SUPABASE.sql).
- * Until that has been run, receipts are kept in this browser instead, so
- * the feature works straight away — they just don't follow you to another
- * device yet.
+ * Study receipts: one slip per session, kept in the Vault by month.
+ * { id, day: 'YYYY-MM-DD', number, items: [{ label, minutes }], note, stats: { notesTouched, streak }, printed_at }
+ * Stored in `receipts` (section 14 of RUN_THIS_IN_SUPABASE.sql), else in this browser.
  */
 
 export const DISPLAY_HOURS = 24;

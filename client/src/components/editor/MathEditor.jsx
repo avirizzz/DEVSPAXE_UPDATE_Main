@@ -3,16 +3,7 @@ import { createPortal } from 'react-dom';
 import { Check, Keyboard, Braces, X } from 'lucide-react';
 import { renderMath, MATH_PALETTE } from '../../lib/mathText';
 
-/**
- * The formula editor: a MathLive field you type into like a calculator —
- * `/` makes a fraction, `^` a power, `sqrt`, `alpha`, `<=`, `->` turn into
- * their symbols — plus a palette of common pieces, an on-screen math
- * keyboard, and the raw LaTeX for anyone who wants it. Enter or clicking
- * away saves; Esc cancels.
- *
- * MathLive is loaded only when a formula is first edited. If it can't load
- * (offline), the LaTeX box with a live preview still works.
- */
+/** Formula editor: a MathLive field with calculator-style input, a palette, an on-screen keyboard and raw LaTeX. Enter or clicking away saves; Esc cancels. MathLive loads on first edit; offline, the LaTeX box with preview still works. */
 
 const FONTS = 'https://cdn.jsdelivr.net/npm/mathlive@0.111.0/fonts/';
 const WIDTH = 440;

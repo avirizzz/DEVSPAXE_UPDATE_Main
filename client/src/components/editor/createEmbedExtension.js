@@ -3,17 +3,9 @@ import { ReactNodeViewRenderer } from '@tiptap/react';
 import EmbedView from './EmbedNodeView';
 
 /**
- * Which DOM events inside an embed ProseMirror should handle.
- *
- * Embeds are full interactive apps (Monaco, a drawing canvas, dozens of
- * diagram inputs). Tiptap's default lets ProseMirror take mousedown and
- * paste inside a node view — which turns a click on the drawing canvas
- * into a node selection, and swallows an image paste meant for the image
- * block. So everything is kept away from ProseMirror, except:
- *  - the drag handle (mousedown + drag events) so blocks can be reordered;
- *  - drag/drop events generally, so dropping a dragged block anywhere still
- *    lands — unless the target opts in to its own drop handling
- *    (`data-own-drop`, e.g. the image block's file drop zone).
+ * DOM events ProseMirror should handle inside an embed. Embeds are interactive apps, so by default ProseMirror would
+ * turn canvas clicks into node selections and swallow image pastes. Everything is kept away from it except the drag
+ * handle and drag/drop events (unless the target sets `data-own-drop`).
  */
 function stopEvent({ event }) {
   const target = event.target;

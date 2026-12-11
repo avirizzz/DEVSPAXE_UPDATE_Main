@@ -14,12 +14,8 @@ export default function ResetPassword() {
   const [hasRecoverySession, setHasRecoverySession] = useState(false);
   const navigate = useNavigate();
 
-  // Supabase sends people here via a recovery link that establishes a
-  // short-lived session; without it, updateUser({ password }) either fails
-  // with a raw Supabase error string or, worse, silently changes whichever
-  // account happens to already be signed in on this browser. Checking for
-  // that session first lets us show a clear "this link is invalid/expired"
-  // message instead.
+  // The recovery link establishes a short-lived session; check for it first so an invalid or expired link gets a clear
+  // message instead of changing whichever account is signed in.
   useEffect(() => {
     let cancelled = false;
 

@@ -1,14 +1,6 @@
 /**
- * Step-by-step algorithm simulations for diagrams.
- *
- * Every function takes the diagram's *current* data (so you simulate on
- * what's on screen, not on numbers typed into a prompt) and returns an
- * array of snapshots — each a complete data object of the same diagram
- * type, plus a `caption` explaining that step. The diagram player steps
- * through them. Invalid input throws an Error whose message is shown to
- * the user.
- *
- * Pure functions, no React — tested headlessly.
+ * Step-by-step algorithm simulations. Each takes the diagram's current data and returns snapshots (same data shape plus a `caption`).
+ * Invalid input throws an Error shown to the user. Pure, no React.
  */
 
 const toNumber = (v, what = 'value') => {
@@ -19,9 +11,7 @@ const toNumber = (v, what = 'value') => {
 
 const numbers = (items, what) => (items || []).map((v) => toNumber(v, what));
 
-// ============================================================================
 // SORTING
-// ============================================================================
 
 export function simulateSorting(data, { algorithm = 'bubble' } = {}) {
   const arr = numbers(data.items, 'bar');
@@ -130,9 +120,7 @@ export function simulateSorting(data, { algorithm = 'bubble' } = {}) {
   return snaps;
 }
 
-// ============================================================================
 // BINARY SEARCH
-// ============================================================================
 
 export function simulateBinarySearch(data, { target }) {
   const arr = numbers(data.items, 'element');
@@ -165,9 +153,7 @@ export function simulateBinarySearch(data, { target }) {
   return snaps;
 }
 
-// ============================================================================
 // TWO POINTERS / SLIDING WINDOW
-// ============================================================================
 
 export function simulateTwoSum(data, { target }) {
   const arr = numbers(data.items, 'element');
@@ -222,9 +208,7 @@ export function simulateWindowMaxSum(data, { size }) {
   return snaps;
 }
 
-// ============================================================================
 // STACK / QUEUE — run a sequence of operations
-// ============================================================================
 
 const parseOps = (ops) => String(ops || '').split(/[,\n;]+/).map((o) => o.trim()).filter(Boolean);
 
@@ -278,9 +262,7 @@ export function simulateQueueOps(data, { ops }) {
   return snaps;
 }
 
-// ============================================================================
 // BINARY TREE (level-order array; '' = no node)
-// ============================================================================
 
 const exists = (nodes, i) => i < nodes.length && nodes[i] !== '' && nodes[i] != null;
 
@@ -315,9 +297,7 @@ export function simulateTreeTraversal(data, { order = 'inorder' }) {
   return snaps;
 }
 
-// ============================================================================
 // HEAP
-// ============================================================================
 
 const better = (kind) => (a, b) => (kind === 'max' ? a > b : a < b);
 
@@ -392,9 +372,7 @@ export function heapViolation(nodesRaw, kind) {
   return -1;
 }
 
-// ============================================================================
 // GRAPH
-// ============================================================================
 
 /**
  * "A-B, B-C:4, A->C" → edges. `-` is undirected unless the graph is
@@ -493,9 +471,7 @@ export function simulateGraph(data, { algorithm = 'bfs', start }) {
   return snaps;
 }
 
-// ============================================================================
 // GRID PATHFINDING
-// ============================================================================
 
 export const MUD_COST = 5;
 
@@ -577,7 +553,7 @@ export function simulatePathfinding(data, { algorithm = 'bfs' }) {
   const NAMES = { bfs: 'BFS', dfs: 'DFS', dijkstra: 'Dijkstra', astar: 'A*', route: 'Your route' };
   if (!NAMES[algorithm]) throw new Error(`Unknown algorithm "${algorithm}".`);
 
-  // ── replay a hand-drawn route ──
+  // Replay a hand-drawn route
   if (algorithm === 'route') {
     const route = data.route || [];
     if (route.length < 2) throw new Error('Draw a route first: pick the Route tool and drag from S towards E.');
@@ -672,9 +648,7 @@ export function simulatePathfinding(data, { algorithm = 'bfs' }) {
   return snaps;
 }
 
-// ============================================================================
 // INTERVALS — merge overlapping
-// ============================================================================
 
 export function simulateMergeIntervals(data) {
   const list = (data.intervals || []).map((iv) => ({ ...iv, start: Number(iv.start), end: Number(iv.end) }));
@@ -699,9 +673,7 @@ export function simulateMergeIntervals(data) {
   return snaps;
 }
 
-// ============================================================================
 // SEGMENT TREE
-// ============================================================================
 
 const OPS = {
   sum: { fn: (a, b) => a + b, id: 0 },
@@ -756,9 +728,7 @@ export function simulateSegmentQuery(data, { from, to }) {
   return snaps;
 }
 
-// ============================================================================
 // TRIE
-// ============================================================================
 
 // Path keys identify trie nodes: root's children are '0', '1'…, their
 // children '0-0', '0-1'… — the renderer uses the same scheme.

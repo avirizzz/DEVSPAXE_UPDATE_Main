@@ -10,12 +10,7 @@ import { useContextMenu, inTextField } from './contextMenuUtils';
 import { blockMenuItems } from './editor/blockActions';
 import { useDialog } from './dialogContext';
 
-/**
- * A Dockerfile, checked line by line against good practice (every check
- * listed, pass or fail, like a test run). Run builds it and starts the
- * container in the browser's sandbox (see dockerRun.js); "Layers & cache"
- * simulates `docker build`'s cache so the order of lines can be seen to matter.
- */
+/** A Dockerfile checked against good practice; Run builds and starts it in the browser sandbox (dockerRun.js), "Layers & cache" simulates build caching. */
 
 const LEVEL = {
   error: { Icon: XCircle, cls: 'text-danger', label: 'Error' },
@@ -43,7 +38,6 @@ export default function DockerBlock({ block, onUpdate, readOnly = false, blockAc
 
   const [file, setFile] = useState('Dockerfile');
   const [panel, setPanel] = useState('run');
-  // the real build + run
   const [running, setRunning] = useState(false);
   const [buildOut, setBuildOut] = useState('');
   const [runOut, setRunOut] = useState('');

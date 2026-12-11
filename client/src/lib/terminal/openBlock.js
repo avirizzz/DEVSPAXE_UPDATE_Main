@@ -1,11 +1,7 @@
 import { blockFiles, RUNNABLE_TYPES } from './blockFiles';
 import { currentNote, sendToTerminal } from './bus';
 
-/**
- * "Open in terminal": the block becomes files in ~/notes/<note>/, the
- * terminal cds there and runs it. Saving those files in the terminal's
- * editor writes back into the block.
- */
+/** "Open in terminal": writes the block to ~/notes/<note>/, runs it there, and saves edits back into the block. */
 export function openBlockInTerminal(block, { run = true } = {}) {
   const note = currentNote();
   const runnable = note?.blocks().filter((b) => RUNNABLE_TYPES.has(b.type)) || [];

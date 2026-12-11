@@ -14,9 +14,7 @@ import {
 const setAt = (arr, i, v) => { const next = [...arr]; next[i] = v; return next; };
 const present = (v) => v !== '' && v != null;
 
-// ---------------------------------------------------------------------------
 // DEQUE (index 0 = front)
-// ---------------------------------------------------------------------------
 export function DequeDiagram({ data, updateData }) {
   const items = data.items || [];
   const highlight = data.highlight || [];
@@ -58,9 +56,7 @@ export function DequeDiagram({ data, updateData }) {
   );
 }
 
-// ---------------------------------------------------------------------------
 // CIRCULAR QUEUE — a fixed ring; head and tail chase each other round it
-// ---------------------------------------------------------------------------
 export function CircularQueueDiagram({ data, updateData }) {
   const slots = data.slots || [];
   const cap = Math.max(2, slots.length);
@@ -146,9 +142,7 @@ export function CircularQueueDiagram({ data, updateData }) {
   );
 }
 
-// ---------------------------------------------------------------------------
 // HASH TABLE — open addressing (linear / quadratic probing)
-// ---------------------------------------------------------------------------
 export function HashProbeDiagram({ data, updateData }) {
   const { readOnly } = useDiagram();
   const entries = data.entries || [];
@@ -224,9 +218,7 @@ export function HashProbeDiagram({ data, updateData }) {
   );
 }
 
-// ---------------------------------------------------------------------------
 // BINARY SEARCH TREE — the binary tree plus insert / search / delete
-// ---------------------------------------------------------------------------
 export function BstDiagram({ data, updateData }) {
   const { readOnly } = useDiagram();
   const nodes = data.nodes || [];
@@ -274,9 +266,7 @@ export function BstDiagram({ data, updateData }) {
   );
 }
 
-// ---------------------------------------------------------------------------
 // UNION-FIND — the parent array drawn as a forest
-// ---------------------------------------------------------------------------
 export function UnionFindDiagram({ data, updateData }) {
   const { readOnly } = useDiagram();
   const parent = data.parent || [];

@@ -1,14 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react';
 
-/**
- * Holds every `blocks` row an open note references, keyed by id, with
- * per-row subscriptions. Embed NodeViews subscribe to exactly their own
- * row, so a keystroke in one code block re-renders that block only — and,
- * critically, *does* re-render it: before this existed the rows lived in a
- * plain ref, so controlled inputs inside embeds (diagram cells, stdin,
- * titles, test cases) never saw their own updates and typing appeared to
- * do nothing.
- */
+/** Every `blocks` row an open note references, keyed by id, with per-row subscriptions so an embed re-renders only for its own row. */
 export function createBlockStore() {
   const rows = new Map();
   const listeners = new Map();

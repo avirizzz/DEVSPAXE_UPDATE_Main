@@ -2,11 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { shortcutLabel } from './contextMenuUtils';
 
-/**
- * Every keyboard shortcut in the app, on one searchable sheet. Opens with
- * "?" (anywhere you're not typing), from the command palette, or from the
- * navigator. Each entry here is a shortcut that really exists in the code.
- */
+/** Searchable sheet of every keyboard shortcut in the app. */
 const GROUPS = [
   {
     name: 'Anywhere',

@@ -1,15 +1,7 @@
 #!/usr/bin/env node
-// Browser tests: the terminal, Docker/pipeline/Kubernetes blocks, the
-// dashboard. Starts what they need — two Vite servers for the test pages in
-// ./harness and a copy of the API server with sign-in stubbed — runs each
-// spec in ./specs in headless Chrome, then stops everything.
-//
-//   npm run test:e2e                     every spec
-//   npm run test:e2e -- terminal docker  specs whose names contain these words
-//
-// Needs Chrome (CHROME_PATH, or the usual install location) and, for the
-// C/C++/Java parts of the terminal spec, g++ and a JDK (server/toolchain.js
-// finds them). Screenshots go to tests/e2e/output.
+// Browser tests: starts two Vite servers for ./harness and the API server with sign-in stubbed, runs each spec in ./specs in headless Chrome.
+//   npm run test:e2e [-- name ...]   (all specs, or those whose names contain the words)
+// Needs Chrome (CHROME_PATH or the usual location); C/C++/Java terminal parts need g++ and a JDK. Screenshots go to tests/e2e/output.
 
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync } from 'node:fs';

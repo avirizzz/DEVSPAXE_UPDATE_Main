@@ -1,14 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-/**
- * The live clock + month calendar, carried over from the old sidebar.
- *
- * First version of this rotated the time 90° into the narrow rail at 10px in
- * the same dim color as inactive icons — unreadable by design. Mono digits
- * at normal size actually fit the 56px rail horizontally (five characters,
- * ~34px wide); no rotation needed. Full ink contrast, not icon-dim, because
- * this is content someone is meant to read, not a muted control.
- */
+/** Live clock and month calendar. Mono digits at normal size fit the 56px rail (five characters, ~34px) at full ink contrast. */
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -47,8 +39,7 @@ export default function RailClock() {
   for (let i = 0; i < firstDay; i++) grid.push(null);
   for (let i = 1; i <= daysInMonth; i++) grid.push(i);
 
-  // hour12:false forces a compact 24h "14:34" regardless of locale default —
-  // guaranteed to fit the rail's 56px width without crowding the edges.
+  // hour12:false forces a compact 24h "14:34" so it fits the 56px rail.
   const timeLabel = time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 
   return (

@@ -1,12 +1,10 @@
-// The tutor's three skills, as pure functions: a code block's last signal (or
-// the note's doc) in, a SkillResult out. No state, no DOM, no React.
+// The tutor's three skills as pure functions: a code block's last signal (or the note doc) in, a SkillResult out.
 //
 // SkillResult = { skill, ok, title, hints /* 1..3 */, target, blockId?, suggestions?, meta? }
 // Target = { kind: 'code-line', blockId, line } | { kind: 'test-row', blockId, testId }
 //        | { kind: 'block', blockId } | { kind: 'text', quote, nth? }
 //
-// Hints guide, they never solve: each one is a single line of prose, with no
-// code fences and none of the student's code copied into it.
+// Hints guide, never solve: one line of prose each, no code fences, none of the student's code.
 
 import { explainError } from './errors';
 import { explainFailingTest } from './tests';

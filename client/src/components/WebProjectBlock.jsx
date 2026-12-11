@@ -109,39 +109,23 @@ app.listen(3000, () => console.log('✅ Express API at http://localhost:3000'));
   },
 };
 
-// The preview is the user's own app served from WebContainer's origin
-// (*.webcontainer-api.io / local-credentialless) — cross-origin to this app,
-// so allow-same-origin only lets it keep *its own* origin (its service
-// worker, localStorage) and grants nothing on ours. What the sandbox takes
-// away is top-level navigation: without it, a preview could redirect the
-// whole DEVSPAXE tab.
+// The preview is served from WebContainer's origin, so allow-same-origin only keeps that origin and grants nothing on ours;
+// the sandbox withholds top-level navigation, so a preview can't redirect this tab.
 const PREVIEW_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads';
 
-// WebContainer enforces a single instance per browser tab — calling boot()
-// a second time throws — so every Web App block on the page necessarily
-// shares one filesystem and one network namespace. Two consequences this
-// component has to account for, that it previously didn't:
-//  1. Files were written to the FS root with no per-block separation, so
-//     running block B after block A silently overwrote block A's files.
-//     Each block now gets its own "project-<blockId>" directory.
-//  2. Two blocks' dev servers both trying to bind the same port (most
-//     templates hardcode :3000) collide. Only one block's server can
-//     meaningfully run at a time in the shared container, so starting a
-//     different block's server now stops whichever one was running.
+// WebContainer allows one instance per tab, so all Web App blocks share one filesystem and network.
+// Each block writes under its own "project-<blockId>" directory, and starting one block's server stops any other.
 function projectDirFor(blockId) {
   return `project-${blockId}`;
 }
 
 let activeRun = null; // { blockId, process, stopListening, url } | null — the one Web App block currently running, across all block instances
 
-// The editor can unmount a block and mount a fresh copy of it moments later
-// (undo/redo, cut and paste, moving it). Its server is only stopped once
-// the block has stayed gone for this long, so a remount picks the running
-// server back up instead of losing it.
+// The editor can unmount and remount a block (undo/redo, cut/paste, move); its server stops only after this grace
+// period, so a remount can adopt it.
 const REMOUNT_GRACE_MS = 1500;
 const pendingStops = new Map(); // blockId -> timeout
-// The mounted instance for each block id — where server output, the
-// preview URL and "stopped" notices go, whichever instance started the run.
+// Mounted instance per block id: where server output and the preview URL go.
 const owners = new Map(); // blockId -> { write, setPreviewUrl, onStopped }
 
 function stopActiveRun() {
@@ -173,11 +157,7 @@ export default function WebProjectBlock({ block, onUpdate, readOnly = false, hei
   const projectDir = projectDirFor(block.id);
 
 
-  // Stop this block's server (and release it as the active run) if the
-  // block is deleted or the note is navigated away from while it's still
-  // running — otherwise it keeps running in the shared container,
-  // invisibly holding the port, until some other block's Run is clicked.
-  // (After a short grace period — see REMOUNT_GRACE_MS.)
+  // Stop this block's server when it is deleted or the note is left, after a grace period (REMOUNT_GRACE_MS).
   useEffect(() => {
     const id = block.id;
     const me = {
@@ -202,7 +182,6 @@ export default function WebProjectBlock({ block, onUpdate, readOnly = false, hei
     };
   }, [block.id]);
 
-  // Initialize xterm terminal when panel opens
   useEffect(() => {
     if (!showTerminal || xtermRef.current) return;
     const term = new Terminal({
@@ -238,9 +217,7 @@ export default function WebProjectBlock({ block, onUpdate, readOnly = false, hei
       return;
     }
 
-    // Only one block's server can run at a time in the one shared
-    // WebContainer — stop whichever block was running before starting
-    // this one, instead of letting them collide on the same port.
+    // One server at a time in the shared container: stop the previous block's before starting.
     if (activeRun && activeRun.blockId !== block.id) {
       writeToTerminal('\x1b[33m⚠ Stopping another running Web App block (only one can run at a time)...\x1b[0m\r\n');
       stopActiveRun();
@@ -264,9 +241,7 @@ export default function WebProjectBlock({ block, onUpdate, readOnly = false, hei
     try {
       const wc = await getWebContainer();
 
-      // Write all files under this block's own directory — writing to the
-      // FS root meant a second Web App block silently overwrote the
-      // first's files the moment it ran.
+      // Write all files under this block's own directory.
       await wc.fs.mkdir(projectDir, { recursive: true });
       for (const [filePath, fileContent] of Object.entries(files)) {
         const fullPath = `${projectDir}/${filePath}`;
@@ -278,7 +253,6 @@ export default function WebProjectBlock({ block, onUpdate, readOnly = false, hei
       }
       writeToTerminal('\x1b[32m✓ Files written to virtual filesystem\x1b[0m\r\n');
 
-      // Check if npm install is needed
       const hasDeps = (() => {
         try {
           const pkg = JSON.parse(files['package.json'] || '{}');
@@ -300,17 +274,12 @@ export default function WebProjectBlock({ block, onUpdate, readOnly = false, hei
         writeToTerminal('\x1b[32m✓ Dependencies installed!\x1b[0m\r\n');
       }
 
-      // Determine start command
       const pkg = (() => { try { return JSON.parse(files['package.json'] || '{}'); } catch { return {}; } })();
       const startScript = pkg.scripts?.dev ? 'dev' : pkg.scripts?.start ? 'start' : null;
       const startArgs = startScript ? ['run', startScript] : ['node', 'index.js'];
 
-      // Registered BEFORE spawning — a fast-booting server could otherwise
-      // emit 'server-ready' before a listener attached after spawn() was
-      // in place, and the preview would just never appear. Also unsubscribe
-      // the previous listener first so these don't accumulate across runs.
-      // Output and the URL go to whichever instance of this block is mounted
-      // by the time they arrive (see `owners`), not just the one that started it.
+      // Register before spawning (a fast server could emit 'server-ready' first) and drop the previous listener.
+      // Output and the URL go to whichever instance of this block is mounted (see `owners`).
       const id = block.id;
       if (serverReadyUnsubRef.current) serverReadyUnsubRef.current();
       const run = { blockId: id, process: null, stopListening: null, url: '' };

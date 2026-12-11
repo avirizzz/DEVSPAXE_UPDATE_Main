@@ -1,10 +1,6 @@
 #!/bin/bash
-# Stops whatever's listening on DEVSPAXE's server/client ports. Finds
-# processes by PORT rather than tracking PIDs from start.sh, because
-# nodemon and `npm run dev` are wrapper processes — killing the wrapper's
-# own PID often leaves the real node/vite child process (the one actually
-# holding the port) still running. Asking "what's bound to this port" via
-# lsof cuts through that wrapper layer directly, whatever it is.
+# Stops whatever listens on DEVSPAXE's ports. Finds processes by port, not PID, because nodemon and
+# `npm run dev` wrappers leave the real child holding the port when killed.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOG_DIR="$SCRIPT_DIR/logs"

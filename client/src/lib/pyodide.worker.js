@@ -1,12 +1,6 @@
 /* global loadPyodide, importScripts */
-// Python in the browser (Pyodide), for the ML side of notes: NumPy, pandas,
-// scikit-learn, SciPy and matplotlib, none of which the server's python3 has.
-// Runs in a worker so a long training loop never freezes the note; one
-// worker is shared by every Python block on the page, so variables carry
-// over between blocks the way a notebook's do. See pythonBrowser.js.
-//
-// Messages in:  { id, code, files: { "data.csv": "…" }, stdin }
-// Messages out: { id, type: 'status', text } … then { id, type: 'done', output, error, images[], tables[], repr }
+// Python in the browser (Pyodide) for NumPy, pandas, scikit-learn, SciPy and matplotlib. One shared worker, so variables carry between blocks (see pythonBrowser.js).
+// In: { id, code, files, stdin }. Out: { id, type: 'status', text } ..., then { id, type: 'done', output, error, images[], tables[], repr }
 
 const INDEX_URL = 'https://cdn.jsdelivr.net/pyodide/v0.29.5/full/';
 const MAX_OUTPUT = 200_000;

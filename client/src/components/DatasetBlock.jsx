@@ -6,12 +6,7 @@ import { useContextMenu, inTextField } from './contextMenuUtils';
 import { blockMenuItems } from './editor/blockActions';
 import { useDialog } from './dialogContext';
 
-/**
- * A CSV inside the note. Shows a preview and a per-column profile (type,
- * missing values, spread, histogram), and Python blocks in the same note
- * can read it by name — pd.read_csv("study_habits.csv") — because they run
- * in the browser with the file written next to them (see CodeBlock).
- */
+/** A CSV in the note: preview and per-column profile. Python blocks in the note can read it by name (see CodeBlock). */
 
 const MAX_BYTES = 1_500_000; // kept in the note itself, so keep it modest
 const PREVIEW_ROWS = 50;

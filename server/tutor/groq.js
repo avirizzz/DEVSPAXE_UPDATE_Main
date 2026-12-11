@@ -1,10 +1,5 @@
 // Groq chat-completions client (OpenAI-compatible) with model fallback.
-//
-// Secret handling: the API key is only ever placed in the Authorization
-// header. Thrown errors carry fixed messages built from status codes and
-// model names — never the upstream body, the request options, or a `cause`
-// — and this module never logs. As a second line of defence every string
-// that leaves this module is passed through redact().
+// The API key only goes in the Authorization header; errors carry fixed messages (never upstream bodies, options or `cause`), nothing is logged, and outgoing strings pass through redact().
 const ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
 
 class TutorUpstreamError extends Error {
@@ -39,8 +34,7 @@ function parseDuration(value) {
   return matched === s ? total : null;
 }
 
-// retry-after (seconds or HTTP date) wins; otherwise the longer of the
-// request/token reset windows. Returns whole seconds >= 1, or null.
+// retry-after wins, else the longer of the request/token reset windows. Returns whole seconds >= 1, or null.
 function retryAfterFrom(headers) {
   const ra = headers.get('retry-after');
   if (ra != null && String(ra).trim() !== '') {
@@ -72,10 +66,7 @@ const DEFAULT_RETRY_AFTER_SEC = 60;
 const MAX_TOOL_CALLS = 8;
 const MAX_ERROR_BODY_CHARS = 4000;
 
-// Does a 400 body say this model couldn't do what we asked: tool calling
-// (e.g. code 'tool_use_failed') when tools were sent, or valid JSON
-// ('json_validate_failed') when JSON mode was on? Then the next model gets a
-// try. The body is inspected here and never surfaced.
+// Did a 400 say this model cannot do tool calling or JSON mode (when those were requested)? Then try the next model. The body is never surfaced.
 async function modelCantDoIt(res, { tools, json }) {
   try {
     const text = (await res.text()).slice(0, MAX_ERROR_BODY_CHARS);
@@ -89,12 +80,10 @@ async function modelCantDoIt(res, { tools, json }) {
   }
 }
 
-// gpt-oss models reason before answering, and those tokens count against
-// max_tokens; at the default effort a short budget runs out before any answer.
+// gpt-oss reasoning tokens count against max_tokens; a short budget runs out before any answer.
 const isGptOss = (model) => /^openai\/gpt-oss-/.test(model);
 
-// OpenAI-style message.tool_calls → [{ id, name, args (raw JSON string) }].
-// Shapes are checked loosely here; the caller validates names and args.
+// OpenAI-style message.tool_calls to [{ id, name, args (raw JSON string) }]; the caller validates names and args.
 function parseToolCalls(list, apiKey) {
   if (!Array.isArray(list)) return [];
   const out = [];
@@ -169,7 +158,7 @@ async function chat({
       if (res.ok) json = await res.json();
     } catch (err) {
       const timedOut = controller.signal.aborted;
-      // Deliberately no `cause`: the original error may reference request options.
+// No `cause`: it may reference request options.
       throw new TutorUpstreamError(
         'upstream',
         redact(timedOut ? `Tutor model ${model} timed out` : `Tutor model ${model} request failed`, apiKey),
@@ -179,19 +168,18 @@ async function chat({
       clearTimeout(timer);
     }
 
-    // 404 = model unknown or retired on Groq's side: try the next model instead of failing.
+// 404 = model unknown or retired: try the next one
     if (res.status === 429 || res.status === 503 || res.status === 404) {
       if (res.status === 429) {
         rateLimited++;
         const ra = retryAfterFrom(res.headers);
-        // The soonest any model frees up is when the client may retry.
+// the client may retry when the soonest model frees up
         if (ra != null) retryAfterSec = retryAfterSec == null ? ra : Math.min(retryAfterSec, ra);
       }
       try { await res.body?.cancel?.(); } catch { /* ignore */ }
       continue;
     }
-    // A model that can't do tool calling or JSON mode: try the next one. Only when
-    // we asked for those, so plain requests keep failing fast on a 400.
+// Model lacks tool calling or JSON mode: try the next one, only when requested (plain requests fail fast on 400).
     if ((sendTools || responseFormat) && res.status === 400
       && (await modelCantDoIt(res, { tools: sendTools, json: !!responseFormat }))) continue;
     if (!res.ok) {
@@ -211,7 +199,7 @@ async function chat({
       fallback: i > 0,
       quota: parseQuota(res.headers),
     };
-    // Only callers that sent tools get the field, so plain callers see the old shape.
+// Only callers that sent tools get the field
     if (sendTools) out.toolCalls = toolCalls;
     return out;
   }

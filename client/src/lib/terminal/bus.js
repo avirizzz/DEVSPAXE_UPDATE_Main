@@ -1,9 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { studentCode } from '../codeLanguage';
 
-// How the rest of the app reaches the terminal: open or close the docked
-// panel, send it work ("run this block"), and let it see the note that's
-// open (to list and run its blocks, and to save edits back into them).
+// How the rest of the app reaches the terminal: open/close the panel, send it work, and let it see the open note.
 
 const KEY = 'devspaxe_terminal';
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } };
@@ -38,7 +36,7 @@ export function takeRequests() {
   return r;
 }
 
-// ── the note that's open ──
+// the note that's open
 let note = null; // { noteId, title(), blocks(), updateBlock(id, patch) }
 export function registerNote(ctx) { note = ctx; return () => { if (note === ctx) note = null; }; }
 export const currentNote = () => note;

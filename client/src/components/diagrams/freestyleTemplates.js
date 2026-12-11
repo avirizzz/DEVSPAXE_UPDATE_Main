@@ -1,13 +1,5 @@
-// Ready-made drawings for the Freestyle canvas: every data structure and
-// algorithm diagram, stamped as ordinary editable shapes + labels (not a
-// live diagram), so they can be moved, recoloured, erased and annotated.
-//
-// Each builder works in its own local pixel space and returns
-// { shapes, labels }. `buildTemplate` then scales it to fit the canvas,
-// centres it, and tags every piece with one group id so the Select tool
-// moves the whole drawing as a unit.
-//
-// Pure functions — no React, no canvas.
+// Ready-made Freestyle drawings: each diagram type stamped as ordinary editable shapes and labels.
+// Builders work in local pixel space; buildTemplate scales and centres the result and tags it with one group id. Pure functions.
 
 import { DIAGRAM_TEMPLATES, cloneData } from './templates.js';
 import { binaryTreeFromArray, layoutTree } from './treeLayout.js';
@@ -22,7 +14,7 @@ const RED = '#ef4444';
 const AMBER = '#f59e0b';
 const PURPLE = '#a855f7';
 
-// ── primitives ────────────────────────────────────────────────────────────
+// primitives
 const rect = (x, y, w, h, o = {}) => ({ type: 'rect', x, y, w, h, color: INK, width: 2, ...o });
 const circle = (cx, cy, r, o = {}) => ({ type: 'circle', x: cx - r, y: cy - r, w: r * 2, h: r * 2, color: INK, width: 2, ...o });
 const line = (x1, y1, x2, y2, o = {}) => ({ type: 'line', x: x1, y: y1, w: x2 - x1, h: y2 - y1, color: MUTED, width: 2, ...o });
@@ -96,7 +88,7 @@ const stripGhosts = (node) => (node ? { ...node, children: (node.children || [])
 
 const bucketOf = (key, buckets) => [...String(key)].reduce((s, ch) => s + ch.charCodeAt(0), 0) % buckets;
 
-// ── builders (receive the type's sample data) ─────────────────────────────
+// builders (receive the type's sample data)
 const BUILDERS = {
   array: (d) => cellRow(d.items, { perRow: WRAP }),
 
@@ -325,7 +317,7 @@ const BUILDERS = {
   },
 };
 
-// ── variants ──────────────────────────────────────────────────────────────
+// variants
 // Graph variants differ only in their sample data (directed / weighted), which
 // the shared builder already reads.
 ['digraph', 'wgraph', 'wdigraph', 'dag'].forEach((t) => { BUILDERS[t] = BUILDERS.graph; });
@@ -479,14 +471,8 @@ export function naturalSpan(type, data) {
 export { shapeSpan };
 
 /**
- * Build the pieces for `type` from `data` (the sample data when omitted),
- * scaled to fit and centred in a W×H canvas. `index` offsets repeated
- * insertions slightly so they don't stack exactly. `size` is the preferred
- * scale (it's still shrunk to fit).
- *
- * To redraw an existing drawing with new data, pass `gid` (to keep its
- * group), `center` ({x, y}) and `ratio` (how much it had been scaled up or
- * down from its natural size): it lands in the same place at the same scale.
+ * Build the pieces for `type` from `data` (sample data when omitted), scaled to fit and centred in a W×H canvas.
+ * To redraw an existing drawing, pass `gid`, `center` ({x, y}) and `ratio` (scale from natural size) to keep its group, place and scale.
  */
 export function buildTemplate(type, { data, W = 720, H = 400, index = 0, size = 1, gid, center, ratio } = {}) {
   const builder = BUILDERS[type];
@@ -517,13 +503,7 @@ export function buildTemplate(type, { data, W = 720, H = 400, index = 0, size = 
   };
 }
 
-/**
- * Move a freshly built template off whatever is already on the canvas, into
- * a free area beside it (right, below, left, above — in that order). If it
- * doesn't fit at full size it is scaled down to fit the roomiest area, down
- * to a still-readable minimum; if even that doesn't fit it stays put (a
- * bigger canvas fixes that).
- */
+/** Move a freshly built template into a free area beside what is on the canvas (right, below, left, above), shrunk to a readable minimum if needed; it stays put if nothing fits. */
 export function avoidOverlap(built, existingShapes, existingLabels, { W = 720, H = 400, gap = 28 } = {}) {
   // outlines plus text, so a label hanging off the side counts as occupied space
   const span = (shapes, labels) => {

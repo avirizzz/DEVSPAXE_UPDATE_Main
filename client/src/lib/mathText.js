@@ -16,15 +16,8 @@ export function renderMath(latex, display = false, output = 'html') {
 const GREEK = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta', 'theta', 'iota', 'kappa', 'lambda', 'mu', 'nu', 'xi', 'pi', 'rho', 'sigma', 'tau', 'phi', 'chi', 'psi', 'omega', 'Gamma', 'Delta', 'Theta', 'Lambda', 'Pi', 'Sigma', 'Phi', 'Psi', 'Omega'];
 
 /**
- * Plain typing → LaTeX, for turning selected text into a formula:
- *   x^2 + y^2 = r^2        (already fine)
- *   sqrt(b^2 - 4ac)        → \sqrt{b^2 - 4ac}
- *   (a+b)/2, 1/2           → \frac{a+b}{2}, \frac{1}{2}
- *   alpha, theta, pi       → \alpha, \theta, \pi
- *   <=  >=  !=  ->  +-  *  → \le \ge \ne \to \pm \cdot
- *   sum, integral, inf     → \sum \int \infty
- *   x^(n+1)                → x^{n+1}
- * Anything already written as LaTeX (with backslashes) is left alone.
+ * Plain typing → LaTeX for turning selected text into a formula (sqrt(x), a/b, alpha, <=, sum, x^(n+1), ...).
+ * Text already written as LaTeX (with backslashes) is left alone.
  */
 export function plainToLatex(text) {
   let s = String(text || '').trim();

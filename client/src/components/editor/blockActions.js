@@ -1,13 +1,6 @@
 import { ArrowDown, ArrowUp, CopyPlus, Pilcrow, Trash2, MoveHorizontal, AlignStartVertical, AlignCenterVertical, AlignEndVertical } from 'lucide-react';
 
-/**
- * What any embedded block can do to itself in the note, for its right-click
- * menu. Built by EmbedView from the node view's editor/position.
- *
- * Duplicating just inserts a second node pointing at the same row — the
- * note's embed reconciliation then gives the copy its own cloned row, the
- * same path as copy/paste.
- */
+/** Actions any embedded block offers in its right-click menu. Duplicate inserts a second node for the same row; embed reconciliation then clones the row. */
 export function makeBlockActions({ editor, getPos, node, deleteNode, updateAttributes, label, resizable = 'both' }) {
   const place = () => {
     const pos = typeof getPos === 'function' ? getPos() : null;

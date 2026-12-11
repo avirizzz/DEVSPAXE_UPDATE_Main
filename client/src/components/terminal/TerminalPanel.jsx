@@ -7,10 +7,7 @@ import { useTerminalState, setTerminal, takeRequests, linkFile, currentNote } fr
 import { getTermFs, HOME } from '../../lib/terminal/termFs';
 import { useDialog } from '../dialogContext';
 
-// The terminal dock at the bottom of the app (Ctrl+`): tabs like VS Code's
-// panel, a Files side like WebVM's and Killercoda's, an editor for nano/vim,
-// and a drag handle to size it. It's printed "at night" in both themes —
-// the same black as the rail.
+// The terminal dock (Ctrl+`): tabs, a Files side, an editor for nano/vim and a drag handle to resize. Dark in both themes.
 
 const PREFS = 'devspaxe_terminal_ui';
 const readPrefs = () => { try { return { files: true, font: 13, ...JSON.parse(localStorage.getItem(PREFS) || '{}') }; } catch { return { files: true, font: 13 }; } };

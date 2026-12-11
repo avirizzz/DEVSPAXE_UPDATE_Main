@@ -1,17 +1,10 @@
-// What the student typed, when it is plainly an app command the tutor can do
-// without the AI ("open stacks", "new note on heaps in DSA", "what's due").
+// Plain app commands the tutor handles without the AI ("open stacks", "new note on heaps in DSA", "what's due").
 //
 // parse(text, snapshot) → null | { tool, args } | { choices: [{ label, tool, args }] }
 //
-// Anchored at the start, case-insensitive. A command must start with its verb
-// (after a polite "please", "can you", "i want to"... and before a trailing
-// "please" or "for me", which are dropped) AND (where it names a note,
-// notebook or subject) name one that exists; anything else is null and goes to
-// the AI. Titles match exactly first, then by startsWith, then by contains
-// (3+ characters), then with a typo or two (see matchTitle). A compound
-// request ("open heaps and quiz me") is null too: the agent plans those. The
-// organising commands that name several notes ("copy A, B and C into X") are
-// tried before that test, and only when every title names exactly one note.
+// Anchored at the start, case-insensitive. A command must start with its verb and, where it names a note, notebook or subject, name one that exists; otherwise null and the AI takes it.
+// Titles match exactly, then startsWith, then contains (3+ chars), then with a typo or two (matchTitle).
+// A compound request ("open heaps and quiz me") is null: the agent plans those. Multi-note organising commands are tried before that test.
 
 import { lists, VIEWS } from './tools';
 import { norm, strip, editDistance, matchTitle } from './text';
@@ -147,10 +140,8 @@ function moveIntent(rest, l) {
   });
 }
 
-// "A", "A and B", "A, B and C": the notes a list of titles names, or null when
-// any piece names no note or more than one. The whole text is tried first, and
-// then the longest run of pieces (joined back as typed) that names exactly one
-// note, so a title with "and" in it ("Stacks and Queues") stays whole.
+// "A", "A and B", "A, B and C": the notes the titles name, or null if any piece names none or several.
+// The whole text is tried first, then the longest run of pieces naming one note, so "Stacks and Queues" stays whole.
 const LIST_SEP = /(\s*,\s*(?:and\s+)?|\s+(?:and|&)\s+)/i;
 const exactly = (items, s) => { const k = strip(s); return k ? items.filter((x) => x?.title != null && (norm(x.title) === k || strip(x.title) === k)) : []; };
 export function splitTitles(text, notes) {
@@ -227,8 +218,7 @@ function groupIntent(m, l) {
   return { tool: 'group_into_new', args: { ...args, title: t } };
 }
 
-// Checked before the compound test: every title must name a note, so "move
-// heaps to DSA and quiz me" names no notebook and still goes to the AI.
+// Checked before the compound test; every title must name a note.
 const PRE_RULES = [
   [new RegExp(String.raw`^(copy|duplicate|move)\s+(.+?)\s+(?:in)?to\s+(?:a\s+)?new\s+${NB_WORD}\s+(?:called\s+|named\s+)?(.+?)(?:\s+in\s+(?:the\s+|a\s+)?(new\s+)?${SUB_WORD}\s+(?:called\s+|named\s+)?(.+))?$`, 'i'), groupIntent],
   [/^copy\s+(.+\s+(?:in)?to\s+.+)$/i, (m, l) => toNotebooks(l, (notes, nb) => ({ tool: 'copy_notes', args: { noteIds: ids(notes), notebookId: nb.id } }))(

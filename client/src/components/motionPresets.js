@@ -1,6 +1,4 @@
-// Shared motion values, so every moving part of the shell keeps the same hand.
-// Transform and opacity only; <MotionConfig reducedMotion="user"> (App.jsx)
-// drops the movement for people who ask for less of it.
+// Shared motion values. Transform and opacity only; <MotionConfig reducedMotion="user"> (App.jsx) drops movement on request.
 export const EASE = [0.2, 0, 0, 1]; // the `ease-axis` curve
 
 // an active indicator sliding to its new place (layoutId)

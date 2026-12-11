@@ -26,8 +26,7 @@ const LANGUAGES = [
   { value: 'css', label: 'CSS', color: '#1572b6' },
 ];
 
-// Compare program output the way a judge would: ignore CRLF vs LF and
-// trailing whitespace on each line, plus leading/trailing blank lines.
+// Compare output like a judge: ignore CRLF, trailing whitespace and leading/trailing blank lines.
 const FILE_EXT = { javascript: 'js', python: 'py', cpp: 'cpp', 'c++': 'cpp', java: 'java', html: 'html', css: 'css' };
 // Monaco ships formatters for these only.
 const FORMATTABLE = ['javascript', 'html', 'css'];
@@ -253,9 +252,7 @@ export default function CodeBlock({ block, allBlocks = [], onUpdate, readOnly = 
     });
   };
 
-  // All cases go to the server in ONE request (one rate-limit token, and a
-  // C++ program is compiled once) — running them one request each used to
-  // hit the 10-runs-per-minute limit partway through an 11-case suite.
+  // All cases go to the server in one request (one rate-limit token, one C++ compile).
   const handleRunTests = async () => {
     if (testCases.length === 0) return;
     setRunningTests(true);
@@ -320,13 +317,8 @@ export default function CodeBlock({ block, allBlocks = [], onUpdate, readOnly = 
     previewRef.current.srcdoc = buildPreviewHtml(previewCode, lang);
   };
 
-  // "Pop Out" used to open a blob: URL directly — blob: URLs inherit the
-  // creating page's origin, so any script in the user's HTML ran with full
-  // access to this app's origin (localStorage, the session token, etc),
-  // completely bypassing the sandboxed iframe right above it. Instead we
-  // hand the HTML to a dedicated /preview route via the URL hash (never
-  // sent to any server, not even ours) so the only thing that executes is,
-  // again, inside a sandboxed `allow-scripts` iframe with no origin access.
+  // Pop Out hands the HTML to the /preview route via the URL hash (never sent to a server) instead of a blob: URL,
+  // which would inherit this app's origin and bypass the sandboxed iframe.
   const handlePopOut = () => {
     const html = buildPreviewHtml(code, language);
     const url = `${window.location.origin}/preview#${encodeURIComponent(html)}`;
@@ -356,8 +348,7 @@ export default function CodeBlock({ block, allBlocks = [], onUpdate, readOnly = 
   const blockRef = useRef(block);
   useEffect(() => { runRef.current = handleRun; blockRef.current = block; });
 
-  // A Daily Challenge block made before the short starters (the Python-only
-  // one, or the long ones with the runner in view) is upgraded wherever it's opened.
+  // Upgrade older Daily Challenge blocks (Python-only or long starters) when opened.
   const healedRef = useRef(false);
   const healable = !readOnly && typeof block.content?.text === 'string' && (needsHarness(block.content) || block.content.text.includes('# --- runner: reads the test input from stdin'));
   useEffect(() => {
@@ -373,7 +364,7 @@ export default function CodeBlock({ block, allBlocks = [], onUpdate, readOnly = 
     }).catch(() => { healedRef.current = false; });
     return () => { cancelled = true; };
   }, [healable, onUpdate]);
-  // ── the tutor: what this block last did, and where things are on screen ──
+  // the tutor: what this block last did, and where things are on screen
   const latestRef = useRef({});
   latestRef.current = { code, language, stdin, testCases, exitCode, error, output, testResults };
   useEffect(() => {
@@ -500,7 +491,7 @@ export default function CodeBlock({ block, allBlocks = [], onUpdate, readOnly = 
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter, () => { if (!['html', 'css'].includes(blockRef.current.language)) openBlockInTerminal(blockRef.current); });
   };
 
-  // ── right-click ──
+  // right-click
 
   const copyAsMarkdown = () => navigator.clipboard.writeText(`\`\`\`${language === 'c++' ? 'cpp' : language}\n${code}${code.endsWith('\n') ? '' : '\n'}\`\`\`\n`).catch(() => {});
   const downloadFile = () => {

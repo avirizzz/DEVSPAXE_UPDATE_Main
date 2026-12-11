@@ -1,8 +1,5 @@
-// The AI as one more router engine (router.js `extra`): asked only after the
-// local engines were unsure, and only when the server says the AI is
-// connected. Its answer is the server's { mode, kind, confidence } mapped
-// onto a router skill. It never asks for the solution: 'solution' (or any
-// kind it doesn't know) is no answer.
+// The AI as a router engine: asked only after the local engines were unsure and the server says the AI is connected.
+// It never answers with the solution; 'solution' or an unknown kind is no answer.
 
 const SKILL_FOR_KIND = Object.freeze({ design: 'design', review: 'review', debug: 'debug', hint: 'hint', followup: 'hint' });
 

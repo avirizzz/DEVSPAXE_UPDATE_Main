@@ -12,22 +12,9 @@ import {
   DEFAULT_GRAPH_SETTINGS, mergeSettings, buildGraphData, visibleGraph, groupIndex, seedPositions, tick, ALPHA_MIN, clusterOf, clusterAnchors,
 } from '../lib/graphModel';
 
-/* ---------------------------------------------------------------------------
-   The graph, the way Obsidian's graph view works:
-   - every note is a dot, every [[link]] a line; a dot grows the more it's linked
-   - hover a note to light up its connections, click to open it
-   - scroll to zoom, drag the background to pan, drag a dot to move it
-   - a settings panel with Filters, Groups, Display and Forces
-   - a local graph: just the notes within N links of one note
-   - a time-lapse that grows the graph in the order notes were written
-   Plus DEVSPAXE's own: notes gather by subject into their own coloured,
-   named regions; a new note appears in its subject's region straight away
-   (or where you right-click → New note here); Shift-drag from one note to
-   another links them; right-click a line to remove the link.
-
-   Built for big graphs: Barnes–Hut physics that stops once settled, and
-   drawing batched by colour and limited to what's on screen.
-   --------------------------------------------------------------------------- */
+/* Obsidian-style graph: notes are dots, [[links]] are lines. Hover, click, zoom, pan, drag; settings panel; local graph; time-lapse.
+   Notes gather into coloured subject regions; Shift-drag links two notes, right-click a line unlinks.
+   Barnes-Hut physics stops once settled; drawing is batched by colour and limited to what's on screen. */
 
 const SETTINGS_KEY = 'devspaxe_graph_settings';
 const PANEL_KEY = 'devspaxe_graph_panel';
@@ -52,7 +39,7 @@ const distToSegment = (p, a, b) => {
 };
 const nodeRadius = (n, nodeSize) => (n.kind === 'notebook' ? 5 : 4) * nodeSize + Math.sqrt(n.degree || 0) * 2.2 * nodeSize;
 
-/* ── settings panel pieces ── */
+/* settings panel pieces */
 function Slider({ label, value, min, max, step, onChange, format = (v) => v, hint }) {
   return (
     <label className="flex flex-col gap-1" title={hint}>
@@ -121,7 +108,7 @@ export default function GraphView({
   const reheat = (a = 0.5) => { sim.current.alpha = Math.max(sim.current.alpha, a); };
   const togglePanel = () => setPanelOpen((o) => { try { localStorage.setItem(PANEL_KEY, String(!o)); } catch { /* */ } return !o; });
 
-  /* ── data ── */
+  /* data */
   useEffect(() => {
     let cancelled = false;
     Promise.all([api.getAllNoteDocs(), api.getAllBlocksForUser()])
@@ -176,7 +163,7 @@ export default function GraphView({
   // Live values the animation loop reads without restarting.
   useEffect(() => { live.current = { settings, colorOf, focusNoteId }; dirty.current = true; }, [settings, colorOf, focusNoteId]);
 
-  /* ── camera ── */
+  /* camera */
   const toWorld = (sx, sy) => ({ x: (sx - cam.current.x) / cam.current.zoom, y: (sy - cam.current.y) / cam.current.zoom });
   const zoomAt = (factor, sx = cam.current.w / 2, sy = cam.current.h / 2) => {
     const c = cam.current;
@@ -199,7 +186,7 @@ export default function GraphView({
   }, []);
   const fit = useCallback(() => fitTo(sim.current.nodes.filter((n) => !anim.current || n.revealed)), [fitTo]);
 
-  /* ── canvas size ── */
+  /* canvas size */
   useEffect(() => {
     const wrap = wrapRef.current, canvas = canvasRef.current;
     if (!wrap || !canvas) return undefined;
@@ -217,7 +204,7 @@ export default function GraphView({
     return () => ro.disconnect();
   }, []);
 
-  /* ── the loop: physics while it's moving, drawing only when something changed ── */
+  /* the loop: physics while it's moving, drawing only when something changed */
   useEffect(() => {
     let raf;
 
@@ -267,7 +254,6 @@ export default function GraphView({
       stroke(batches.link, theme.line, hover ? 0.12 : 0.8, thin);
       stroke(batches.notebook, theme.line, hover ? 0.08 : 0.45, thin, [4 * iz, 3 * iz]);
       stroke(batches.on, theme.accent, 1, Math.max(linkThickness * 1.6, iz));
-      // the line under the pointer (right-click it to remove the link)
       if (!hover && p.hoverEdge && s.edges.includes(p.hoverEdge)) stroke([p.hoverEdge], theme.accent, 1, Math.max(linkThickness * 2.4, 2.5 * iz));
       if (arrows && c.zoom > 0.25) {
         const size = 5 + linkThickness * 1.5;
@@ -289,7 +275,6 @@ export default function GraphView({
       }
       ctx.globalAlpha = 1;
 
-      // the link being drawn with Shift-drag
       if (p.mode === 'link' && p.linkFrom) {
         ctx.strokeStyle = theme.accent;
         ctx.lineWidth = 1.5 * iz;
@@ -353,10 +338,8 @@ export default function GraphView({
       });
       ctx.globalAlpha = 1;
 
-      // Subject names: every subject, always, the same size at every zoom, on top of
-      // everything. Each sits just above its region; a region bigger than the screen
-      // keeps its name at the edge of the view; a region off screen gets its name on
-      // the edge pointing towards it. Clicking a name flies there.
+      // Subject names: drawn on top at constant size just above their region, kept at the view edge when the region
+      // is off screen or larger than it; clicking one flies there.
       labelHits.current = [];
       if (clusterLabels) {
         const all = new Map(), near = new Map();
@@ -462,7 +445,7 @@ export default function GraphView({
     return () => mo.disconnect();
   }, []);
 
-  /* ── hit testing ── */
+  /* hit testing */
   const nodeAt = (wx, wy) => {
     const s = sim.current;
     const { nodeSize } = settings.display;
@@ -478,7 +461,7 @@ export default function GraphView({
   };
   const edgeAt = (wx, wy) => sim.current.edges.find((e) => e.kind === 'link' && distToSegment({ x: wx, y: wy }, e.source, e.target) < 9 / cam.current.zoom) || null;
 
-  /* ── link editing (Shift-drag to link, right-click a line to unlink) ── */
+  /* link editing (Shift-drag to link, right-click a line to unlink) */
   const createLink = async (from, to) => {
     if (from.kind !== 'note' || to.kind !== 'note' || from === to) return;
     if (sim.current.edges.some((e) => e.kind === 'link' && e.source === from && e.target === to)) return;
@@ -516,7 +499,7 @@ export default function GraphView({
     }
   };
 
-  /* ── pointer ── */
+  /* pointer */
   const local = (e) => { const r = canvasRef.current.getBoundingClientRect(); return { sx: e.clientX - r.left, sy: e.clientY - r.top }; };
   const onPointerDown = (e) => {
     if (e.button !== 0) return;

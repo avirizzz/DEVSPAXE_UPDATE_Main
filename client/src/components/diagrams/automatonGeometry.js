@@ -1,7 +1,4 @@
-// Shapes for state diagrams — arrows, loops, label placement, the canvas
-// bounds — shared by the interactive canvas (AutomatonDiagram.jsx) and the
-// static SVG that note exports embed, so an export looks like the note.
-// Pure functions, no React.
+// Shapes for state diagrams (arrows, loops, label placement, bounds), shared by the canvas and the static SVG used in exports. Pure functions.
 
 import { isTocKind, labelLines, notationOf, stateRadius } from '../../lib/automata';
 
@@ -147,7 +144,7 @@ export function sceneBounds(scene, states, start) {
   return { x: Math.floor(minX), y: Math.floor(minY), w: Math.ceil(maxX - minX), h: Math.ceil(maxY - minY) };
 }
 
-// ─── Static SVG for exports ──────────────────────────────────────────────────
+// Static SVG for exports
 
 export const EXPORT_PALETTES = {
   dark: { bg: '#000000', state: '#f2f2f2', fill: '#0d0d0d', edge: '#b5b5b5', text: '#ffffff', muted: '#9a9a9a' },

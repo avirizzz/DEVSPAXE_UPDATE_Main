@@ -1,10 +1,4 @@
-// Mechanical keyboard sounds, synthesised with Web Audio (no audio files).
-//
-// A real switch makes three sounds: the sharp click of the switch, the low
-// "thock" of the keycap bottoming out on the plate, and a lighter click as
-// it springs back up. Big keys (space, enter, backspace, shift) are deeper,
-// with a little stabiliser rattle. Each key gets its own slight pitch, so a
-// run of typing doesn't sound like one sample on repeat.
+// Mechanical keyboard sounds synthesised with Web Audio: switch click, keycap thock, release click, with per-key pitch.
 
 let ctx = null;
 let noiseBuf = null;

@@ -5,11 +5,7 @@ const INPUT = 'w-full rounded-md border border-divider bg-surface px-2.5 py-1.5 
 // Items typed so far, for the live "N values" hint on comma-separated fields.
 const countItems = (raw) => String(raw ?? '').split(',').map((s) => s.trim()).filter(Boolean).length;
 
-/**
- * The inputs for one template: a field per thing you can change, prefilled
- * with the sample. Used both to stamp a new drawing and to edit one already
- * on the canvas.
- */
+/** The inputs for one template, prefilled with the sample; used to stamp a new drawing or edit one on the canvas. */
 export default function FreestyleTemplateForm({ type, title, params, error, submitLabel, onChange, onSubmit, onCancel }) {
   const spec = PARAM_SPECS[type];
   if (!spec) return null;

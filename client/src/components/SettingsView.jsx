@@ -119,7 +119,7 @@ export default function SettingsView({ session, onClose }) {
         const { error } = await supabase.auth.updateUser(updates);
         if (error) throw error;
         await alertAsync('Profile updated', 'Your changes have been saved.');
-        setPassword(''); // Clear password field after update
+        setPassword('');
       }
     } catch (error) {
       await alertAsync('Update failed', error.message);
@@ -161,7 +161,7 @@ export default function SettingsView({ session, onClose }) {
       document.documentElement.style.setProperty('--color-secondary', rgb);
       document.documentElement.style.setProperty('--color-secondary-hex', newColor);
       
-      // Ensure primary is also set so we don't end up with mixed custom/preset if they only change secondary first
+      // Set primary too, to avoid a mixed custom/preset state.
       localStorage.setItem('app_custom_color', customColor);
     } else {
       setCustomColor(newColor);
@@ -169,7 +169,6 @@ export default function SettingsView({ session, onClose }) {
       document.documentElement.style.setProperty('--color-primary', rgb);
       document.documentElement.style.setProperty('--color-primary-hex', newColor);
       
-      // Ensure secondary is set
       localStorage.setItem('app_custom_secondary', customSecondary);
     }
   };
@@ -184,8 +183,6 @@ export default function SettingsView({ session, onClose }) {
     setBgColor(newColor);
     localStorage.setItem('app_bg_color', newColor);
   };
-
-  // The initial theme is now set in App.jsx!
 
   return (
     <div className="flex-1 overflow-y-auto z-10 text-primary-text relative">

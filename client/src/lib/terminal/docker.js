@@ -2,9 +2,7 @@ import { buildImage, runContainer } from '../dockerRun';
 import { parse as parseYaml } from 'yaml';
 import { makeSandboxShell } from '../sandboxShell';
 
-// `docker` in the terminal. Builds and runs are real in the browser sandbox
-// (see dockerRun.js): RUN lines execute, COPY copies, CMD runs. Images and
-// containers are kept for the page's lifetime and shared by every terminal tab.
+// `docker` in the terminal. Builds and runs execute in the browser sandbox (dockerRun.js); images and containers live for the page and are shared by all tabs.
 
 const images = []; // { repo, tag, id, created, image, size }
 const containers = []; // { id, name, imageRef, command, created, status: 'running'|'exited', code, logs, ctrl, image }
@@ -223,7 +221,7 @@ export function makeDockerCommand(api) {
     } finally { off(); }
   }
 
-  // ── docker compose ──
+  // docker compose
   const COMPOSE_FILES = ['compose.yaml', 'compose.yml', 'docker-compose.yml', 'docker-compose.yaml'];
   async function compose(args, io, ctx) {
     const tty = ctx.isTty(io);

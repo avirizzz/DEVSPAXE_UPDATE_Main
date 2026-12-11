@@ -45,9 +45,7 @@ function AddSlot({ onClick, label }) {
   );
 }
 
-// ---------------------------------------------------------------------------
 // BINARY TREE (level-order array)
-// ---------------------------------------------------------------------------
 export function BinaryTreeDiagram({ data, updateData }) {
   const { readOnly } = useDiagram();
   const nodes = data.nodes || [];
@@ -104,9 +102,7 @@ export function BinaryTreeDiagram({ data, updateData }) {
   );
 }
 
-// ---------------------------------------------------------------------------
 // HEAP
-// ---------------------------------------------------------------------------
 export function HeapDiagram({ data, updateData }) {
   const kind = data.kind === 'max' ? 'max' : 'min';
   const nodes = (data.nodes || []).filter((v) => v != null);
@@ -155,9 +151,7 @@ export function HeapDiagram({ data, updateData }) {
   );
 }
 
-// ---------------------------------------------------------------------------
 // SEGMENT TREE (built automatically from the array)
-// ---------------------------------------------------------------------------
 const toTreeView = (node) => node && ({ key: `s-${node.id}`, id: node.id, l: node.l, r: node.r, value: node.value, children: node.children.map(toTreeView) });
 
 export function SegmentTreeDiagram({ data, updateData }) {
@@ -208,9 +202,7 @@ export function SegmentTreeDiagram({ data, updateData }) {
   );
 }
 
-// ---------------------------------------------------------------------------
 // RECURSION TREE (any shape)
-// ---------------------------------------------------------------------------
 function legacyRecursionTree(d) {
   const leaf = (label, edge) => ({ label: label || '', edge: edge || 'forward', children: [] });
   return {
@@ -278,9 +270,7 @@ export function RecursionTreeDiagram({ data, updateData }) {
   );
 }
 
-// ---------------------------------------------------------------------------
 // TRIE
-// ---------------------------------------------------------------------------
 const trieView = (children, prefix = '') => children.map((c, i) => {
   const path = prefix ? `${prefix}-${i}` : String(i);
   return { ...c, key: `t-${path}`, pathKey: path, children: trieView(c.children || [], path) };

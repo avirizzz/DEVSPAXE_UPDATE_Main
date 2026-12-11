@@ -3,15 +3,8 @@ import { Check, ChevronRight } from 'lucide-react';
 import { clean, shortcutLabel } from './contextMenuUtils';
 
 /**
- * Right-click menu shared by every block. Items:
- *   { label, icon, shortcut, onSelect, disabled, danger, checked, submenu: [items], swatch }
- *   '-'                      a divider
- *   { heading: 'Text' }      a small section heading
- * Falsy entries are skipped, so menus can be built with `cond && item`.
- *
- * Keyboard: ↑/↓ move, → opens a submenu, ← / Esc go back, Enter/Space pick,
- * Home/End jump, Tab closes. It also opens from the keyboard (Shift+F10 or
- * the Menu key) and returns focus to wherever it was opened from.
+ * Right-click menu shared by every block. Items: { label, icon, shortcut, onSelect, disabled, danger, checked, submenu, swatch },
+ * '-' for a divider, { heading } for a section title; falsy entries are skipped.
  */
 
 const actionable = (it) => it && it !== '-' && !it.heading && !it.disabled;
@@ -35,7 +28,6 @@ export default function MenuList({ items, x, y, onPick, onClose, depth = 0, auto
     setPos({ left: Math.max(8, left), top: Math.max(8, top), ready: true });
   }, [x, y, flipX]);
 
-  // Opened with the mouse, nothing is highlighted yet but the arrow keys still work.
   useEffect(() => {
     if (!pos.ready) return;
     if (active >= 0) itemRefs.current[active]?.focus({ preventScroll: true });

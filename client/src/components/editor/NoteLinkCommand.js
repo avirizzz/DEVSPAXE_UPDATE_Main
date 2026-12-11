@@ -9,19 +9,7 @@ import NoteLinkMenu from './NoteLinkMenu';
 // distinct key, two @tiptap/suggestion instances in one editor collide.
 const NoteLinkPluginKey = new PluginKey('noteLinkCommand');
 
-/**
- * The "[[" note-link trigger, ported from TextBlock.jsx's hand-rolled
- * caret-tracking to the same @tiptap/suggestion mechanism the "/" slash
- * command uses — same pattern, different trigger string and node type.
- * `allNotes` lives in the extension's own `storage` (Tiptap's documented
- * place for an extension's mutable runtime state) rather than a ref
- * captured at extension-creation time, so TiptapNoteBody can update it
- * whenever the notes list changes without rebuilding the extension —
- * via the `setNoteLinkNotes` command below (a method call, not a direct
- * `editor.storage.x = y` assignment, so it stays clean against the
- * immutability lint rule on the calling side; the mutation itself still
- * happens, just inside the extension's own command like Tiptap intends).
- */
+/** The "[[" note-link trigger, built on @tiptap/suggestion like the "/" menu. `allNotes` lives in extension storage and is updated via the `setNoteLinkNotes` command, so the extension is not rebuilt when the list changes. */
 export function createNoteLinkExtension() {
   return Extension.create({
     name: 'noteLinkCommand',

@@ -8,16 +8,8 @@ import { DIAGRAM_TEMPLATES, DIAGRAM_GROUPS, cloneData } from './diagrams/templat
 import { REGISTRY } from './diagrams/registry';
 
 /**
- * Diagram block shell: type picker, simulation, per-step captions and the
- * step timeline. The renderers themselves live in ./diagrams.
- *
- * Content: { diagramType, title, snapshots: [data, …] }. Each snapshot is a
- * full data object for the diagram type; a simulation replaces the list.
- *
- * Which step is showing is local view state. It used to be saved into the
- * block on every step of playback — a database write (and a broadcast to
- * collaborators) every 600 ms, and playback couldn't advance at all on
- * read-only and public views.
+ * Diagram block shell: type picker, simulation, per-step captions and timeline. Renderers live in ./diagrams.
+ * Content: { diagramType, title, snapshots: [data, ...] }. The current step is local view state, not saved.
  */
 
 const SPEEDS = [0.5, 1, 2, 4, 8];
@@ -46,10 +38,8 @@ export default function DiagramBlock({ block, onUpdate, readOnly = false, blockA
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [loop, setLoop] = useState(false);
-  // Height of the tallest step. Every step is rendered once, invisibly, in a
-  // single grid cell, so the grid is exactly as tall as the tallest step;
-  // the stage is held at that height so nothing below it jumps as a stack
-  // grows or a heap gains a level.
+  // Height of the tallest step: every step is rendered invisibly in one grid cell and the stage is held at that
+  // height so nothing below jumps.
   const [stageH, setStageH] = useState(0);
   const ghostRef = useRef(null);
   const [simOpen, setSimOpen] = useState(false);
@@ -62,8 +52,7 @@ export default function DiagramBlock({ block, onUpdate, readOnly = false, blockA
   const data = snapshots[current] || {};
   const atEnd = current >= snapshots.length - 1;
   const multi = snapshots.length > 1;
-  // Steps produced by Simulate are a recording, not something to edit by
-  // hand: they render view-only, and `base` keeps the diagram they came from.
+  // Simulated steps are a recording: view-only, with `base` keeping the diagram they came from.
   const generated = multi && !!content.base;
   const viewOnly = readOnly || generated;
 
@@ -73,9 +62,7 @@ export default function DiagramBlock({ block, onUpdate, readOnly = false, blockA
     const next = { ...content, diagramType: type, ...patch };
     delete next.data;
     delete next.currentSnapshot;
-    // Some types follow their own data (an automaton's steps all being DFAs
-    // files the block as a DFA) — but not mid-recording, where `base` still
-    // holds the diagram the steps came from.
+    // Some types follow their data (all-DFA steps file the block as a DFA), but not mid-recording.
     const follow = !next.base && REGISTRY[next.diagramType]?.typeFor?.(next.snapshots || []);
     if (follow && DIAGRAM_TEMPLATES[follow]) next.diagramType = follow;
     onUpdate({ content: next });
@@ -367,8 +354,7 @@ export default function DiagramBlock({ block, onUpdate, readOnly = false, blockA
         </div>
       )}
 
-      {/* Diagram. The stage keeps the tallest height seen while stepping so
-          nothing below it jumps between steps. */}
+      {/* The stage keeps the tallest height seen while stepping so nothing below jumps. */}
       <DiagramContext.Provider value={stageContext}>
         {/* A resized block keeps its stage at that height and scrolls inside it. */}
         <div data-resize-area className={`flex w-full min-w-0 justify-center overflow-x-auto px-4 py-5 ${height ? 'overflow-y-auto' : 'min-h-[180px]'}`} style={height ? { height } : undefined}>
@@ -385,8 +371,7 @@ export default function DiagramBlock({ block, onUpdate, readOnly = false, blockA
         </div>
       </DiagramContext.Provider>
 
-      {/* Step caption — the "why" of each step, so it gets real room and a
-          fixed height (two lines) instead of jumping with its length. */}
+      {/* Fixed two-line caption height so it doesn't jump with length. */}
       {steppable && (multi || caption) && (
         <div className="flex min-h-[3.5rem] items-center justify-center border-t border-divider px-5 py-2.5">
           {viewOnly ? (

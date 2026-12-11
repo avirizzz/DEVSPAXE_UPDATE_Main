@@ -1,13 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-/**
- * Note display preferences, kept per browser and shared live between the
- * editor rail, Settings and the command palette:
- *   codeWords       — colour the code inside ordinary sentences (`if`, `this.next`, `arr[i]`)
- *   codeWordsMode   — 'all': every lowercase keyword · 'smart': only where the sentence reads as code
- *   codeWordsAlways — your own words/phrases, always highlighted as code
- *   codeWordsNever  — words never highlighted, even when they'd normally count
- */
+/** Note display preferences (codeWords, codeWordsMode 'all'|'smart', codeWordsAlways, codeWordsNever), per browser and shared live. */
 const KEY = 'devspaxe_note_prefs';
 const DEFAULTS = { codeWords: true, codeWordsMode: 'all', codeWordsAlways: [], codeWordsNever: [] };
 const listeners = new Set();

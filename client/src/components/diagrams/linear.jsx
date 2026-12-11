@@ -27,9 +27,7 @@ export function Cell({ children, tone = 'base', className = '' }) {
 
 const toggleIn = (list, i) => (list.includes(i) ? list.filter((x) => x !== i) : [...list, i]);
 
-// ---------------------------------------------------------------------------
 // ARRAY
-// ---------------------------------------------------------------------------
 export function ArrayDiagram({ data, updateData }) {
   const items = data.items || [];
   const highlight = data.highlight || [];
@@ -58,9 +56,7 @@ export function ArrayDiagram({ data, updateData }) {
   );
 }
 
-// ---------------------------------------------------------------------------
 // STACK (index 0 = top)
-// ---------------------------------------------------------------------------
 export function StackDiagram({ data, updateData }) {
   const items = data.items || [];
   const highlight = data.highlight || [];
@@ -93,9 +89,7 @@ export function StackDiagram({ data, updateData }) {
   );
 }
 
-// ---------------------------------------------------------------------------
 // QUEUE (index 0 = front)
-// ---------------------------------------------------------------------------
 export function QueueDiagram({ data, updateData }) {
   const items = data.items || [];
   const highlight = data.highlight || [];
@@ -133,9 +127,7 @@ export function QueueDiagram({ data, updateData }) {
   );
 }
 
-// ---------------------------------------------------------------------------
 // LINKED LIST — singly, doubly, circular, circular doubly
-// ---------------------------------------------------------------------------
 const NODE_H = 44;
 const GAP = 38;
 const HEAD_W = 54;
@@ -162,7 +154,7 @@ export function LinkedListDiagram({ data, updateData }) {
   const doubly = kind === 'doubly' || kind === 'dcircular';
   const circular = kind === 'circular' || kind === 'dcircular';
   const setKind = (d, c) => updateData({ kind: d ? (c ? 'dcircular' : 'doubly') : c ? 'circular' : 'singly' });
-  // Pointers are derived from position — older data stored `next` per node and could disagree with the layout.
+  // Pointers are derived from position, not stored per node.
   const write = (next) => updateData({ nodes: next.map((n) => ({ val: n.val })) });
   const nodeW = doubly ? 118 : 92;
   const pitch = nodeW + GAP;
@@ -244,9 +236,7 @@ export function LinkedListDiagram({ data, updateData }) {
   );
 }
 
-// ---------------------------------------------------------------------------
 // HASH MAP (separate chaining)
-// ---------------------------------------------------------------------------
 const bucketOf = (key, buckets) => [...String(key)].reduce((s, ch) => s + ch.charCodeAt(0), 0) % buckets;
 
 export function HashMapDiagram({ data, updateData }) {
@@ -309,9 +299,7 @@ export function HashMapDiagram({ data, updateData }) {
   );
 }
 
-// ---------------------------------------------------------------------------
 // SLIDING WINDOW
-// ---------------------------------------------------------------------------
 export function SlidingWindowDiagram({ data, updateData }) {
   const items = data.items || [];
   const max = Math.max(0, items.length - 1);
@@ -351,9 +339,7 @@ export function SlidingWindowDiagram({ data, updateData }) {
   );
 }
 
-// ---------------------------------------------------------------------------
 // TWO POINTERS
-// ---------------------------------------------------------------------------
 export function TwoPointersDiagram({ data, updateData }) {
   const items = data.items || [];
   const max = Math.max(0, items.length - 1);
@@ -396,9 +382,7 @@ export function TwoPointersDiagram({ data, updateData }) {
   );
 }
 
-// ---------------------------------------------------------------------------
 // BINARY SEARCH
-// ---------------------------------------------------------------------------
 export function BinarySearchDiagram({ data, updateData }) {
   const items = data.items || [];
   const max = Math.max(0, items.length - 1);
@@ -443,9 +427,7 @@ export function BinarySearchDiagram({ data, updateData }) {
   );
 }
 
-// ---------------------------------------------------------------------------
 // SORTING
-// ---------------------------------------------------------------------------
 export function SortingDiagram({ data, updateData }) {
   const { readOnly } = useDiagram();
   const items = data.items || [];

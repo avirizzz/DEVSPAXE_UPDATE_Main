@@ -1,9 +1,4 @@
-// The note graph, modelled on Obsidian's graph view: notes are nodes,
-// [[links]] are directed edges; a global graph shows everything, a local
-// graph shows the notes within N links of one note. Filters, colour groups,
-// display and force settings mirror Obsidian's settings panel.
-//
-// Pure functions (no React, no DOM) so they can be tested headless.
+// The note graph (like Obsidian's): notes are nodes, [[links]] are directed edges; global or local (within N links) views. Pure, no React or DOM.
 
 export const DEFAULT_GRAPH_SETTINGS = {
   filters: { search: '', notebooks: false, existingOnly: true, orphans: true },
@@ -76,11 +71,7 @@ export function buildGraphData({ notes = [], docs = [], legacy = [], notebooks =
 
 const nbNodeId = (id) => `notebook:${id}`;
 
-/**
- * The nodes and edges to show for these settings — the whole graph, or the
- * local graph around `focusId`. Each node: { id, kind: note|notebook|unresolved,
- * title, notebook_id, created_at, depth? }. Each edge: { source, target, kind }.
- */
+/** Nodes and edges to show: the whole graph or the local graph around `focusId`. Node: { id, kind, title, notebook_id, created_at, depth? }. Edge: { source, target, kind }. */
 export function visibleGraph(data, settings, focusId = null) {
   const { filters, local } = settings;
   let nodes = data.notes.map((n) => ({ ...n, kind: 'note' }));
@@ -94,8 +85,7 @@ export function visibleGraph(data, settings, focusId = null) {
   let ids = new Set(nodes.map((n) => n.id));
   edges = edges.filter((e) => ids.has(e.source) && ids.has(e.target));
 
-  // Local graph: walk out from the focused note, `depth` links deep, following
-  // outgoing links, incoming links, or both.
+  // Local graph: walk out from the focused note, `depth` links deep.
   let depthOf = null;
   if (focusId && ids.has(focusId)) {
     depthOf = new Map([[focusId, 0]]);
@@ -162,17 +152,14 @@ export function groupIndex(node, groups, { notebooks = [], subjects = [] } = {})
   return -1;
 }
 
-/* ── physics: a small d3-force-style simulation ─────────────────────────── */
+// Physics: a small d3-force-style simulation
 
 /** The cluster a node belongs to: its subject (notebooks without one share a cluster). */
 export const clusterOf = (n) => (n.kind === 'unresolved' ? '~missing' : n.subject_id || '~none');
 
 /**
- * Give nodes that don't have a position yet a sensible one: next to a linked
- * note that's already placed, else inside their subject's cluster, else on a
- * ring of cluster starting points — so a note created while the graph is open
- * appears right where it belongs, and the rest of the map barely moves.
- * `keep`: id → previous node (positions carried over); `hint`: id → {x, y}.
+ * Gives unplaced nodes a position: next to a linked placed note, else in their subject cluster, else on a ring,
+ * so the rest of the map barely moves. `keep`: id → previous node; `hint`: id → {x, y}.
  */
 export function seedPositions(nodes, keep = new Map(), edges = [], hint = new Map()) {
   const placed = [];
@@ -223,11 +210,7 @@ export function seedPositions(nodes, keep = new Map(), edges = [], hint = new Ma
   });
 }
 
-/**
- * A home for each subject: a circle sized to its number of notes, the
- * circles set around a ring (largest first) with gaps between them, so each
- * subject settles into its own region. Returns key → { x, y, r }.
- */
+/** A home for each subject: a circle sized to its note count, set around a ring (largest first). Returns key → { x, y, r }. */
 export function clusterAnchors(nodes) {
   const counts = new Map();
   nodes.forEach((n) => { const k = clusterOf(n); counts.set(k, (counts.get(k) || 0) + 1); });
@@ -309,9 +292,7 @@ export function tick(nodes, edges, forces, alpha, anchors = null) {
   const dist = forces.distance;
   const cluster = (forces.cluster ?? 0) * 0.08;
 
-  // links pull/push towards their resting length, weaker on busy nodes —
-  // and, with subject grouping on, links between subjects stretch rather than
-  // dragging the subjects into each other
+  // links pull/push towards their resting length, weaker on busy nodes; cross-subject links stretch
   const crossK = Math.max(0.04, 1 - (forces.cluster ?? 0) * 1.7);
   const count = new Map();
   edges.forEach((e) => { count.set(e.source, (count.get(e.source) || 0) + 1); count.set(e.target, (count.get(e.target) || 0) + 1); });

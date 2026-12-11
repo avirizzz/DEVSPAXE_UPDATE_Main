@@ -9,12 +9,7 @@ import { useTutorState, toggleTutor } from '../lib/tutor/bus';
 
 const loadTutor = () => import('./tutor/TutorRoot');
 
-/**
- * Note chrome — title, sharing, export, save status — around the
- * continuous-document body (TiptapNoteBody), which owns all content
- * loading, saving and live collaboration. The old flat block-list editor
- * this file used to render is gone.
- */
+/** Note chrome (title, sharing, export, save status) around TiptapNoteBody, which owns content, saving and collaboration. */
 const OUTLINE_KEY = 'note_outline_open';
 const readOutlinePref = () => { try { return localStorage.getItem(OUTLINE_KEY) !== 'false'; } catch { return true; } };
 

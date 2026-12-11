@@ -1,11 +1,7 @@
 import { useState } from 'react';
 
-// Hosts the "Pop Out" preview for an HTML/CSS code block in its own tab.
-// This page's own top-level document never runs user code — it only ever
-// renders a sandboxed (`allow-scripts`, no `allow-same-origin`) iframe, the
-// same boundary the inline preview already uses. The HTML comes in via the
-// URL hash fragment, which browsers never send to any server (ours or
-// anyone else's), so no code is transmitted or logged anywhere to get here.
+// Hosts the "Pop Out" preview of an HTML/CSS block. This document never runs user code: it only renders a sandboxed
+// (allow-scripts, no allow-same-origin) iframe. The HTML arrives in the URL hash, which browsers never send to a server.
 function readHtmlFromHash() {
   try {
     const raw = window.location.hash.slice(1);

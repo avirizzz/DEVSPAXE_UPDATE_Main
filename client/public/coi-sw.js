@@ -1,11 +1,5 @@
-// Cross-origin isolation, for hosts that can't send the headers themselves.
-//
-// Web App blocks run Node in the browser (WebContainers), which needs
-// SharedArrayBuffer, which needs the page to be cross-origin isolated:
-// served with COOP: same-origin and COEP: credentialless. vite.config.js,
-// vercel.json and public/_headers send those headers; on any other static
-// host this worker adds them to the pages it serves instead. index.html
-// only registers it when the page isn't isolated already.
+// Cross-origin isolation (COOP/COEP) for hosts that can't send the headers; WebContainers need it for SharedArrayBuffer.
+// index.html registers this only when the page isn't already isolated.
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));

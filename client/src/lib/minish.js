@@ -1,24 +1,9 @@
-// A small POSIX-style shell, for running the little scripts students write
-// in Dockerfile RUN/CMD lines, pipeline `run:` steps and container commands.
-// The browser sandbox's own shell can't do loops or `if`, and lacks grep,
-// seq, sleep… — exactly what a first "for i in 1 2 3" needs.
-//
-// Supports: variables and $VAR / ${VAR} / ${VAR:-default}, '…' and "…",
-// ; && || | & newlines, > >> < 2>&1 redirects, for / while / until / if,
-// { …; }, [ ] / test / [[ ]], $(( math )), $( command ), globs, # comments,
-// and common commands (echo printf cat ls pwd cd mkdir touch rm cp mv head
-// tail wc grep sort uniq tr seq sleep env printenv export date whoami
-// hostname basename dirname true false exit test sed awk cut tee find xargs
-// ln id uname expr exec source…), scripts with $1 "$@" (./run.sh a b, or
-// #!/usr/bin/env node). Anything else (node, npm, python3…) is handed to
-// the host via `spawn`.
-//
-// const sh = createShell({ fs, spawn, env, cwd, root, commands });
-// const code = await sh.run(script, { onOutput })
-//   fs:    { readFile(path) → string, writeFile(path, text), readdir(path) → [{ name, dir }], mkdir(path), rm(path, {recursive}), stat(path) → { dir } | null }
+// A small POSIX-style shell for the scripts students write in Dockerfile RUN/CMD lines, pipeline `run:` steps and container commands.
+// Supports variables, quoting, pipes, redirects, for/while/until/if/case, functions, $(( )), $( ), globs and common commands; anything else (node, npm, python3) goes to `spawn`.
+// const sh = createShell({ fs, spawn, env, cwd, root, commands }); const code = await sh.run(script, { onOutput })
+//   fs: { readFile, writeFile, readdir(path) → [{ name, dir }], mkdir, rm(path, {recursive}), stat(path) → { dir } | null }
 //   spawn: (cmd, args, { cwd, env, stdin, onOutput }) → Promise<exit code> (127 if not found)
-//   root:  where "/" lives on the host fs (for a container's filesystem), default ""
-//   commands: names `spawn` can run, for `which` / `command -v`
+//   root: where "/" lives on the host fs (default ""); commands: names `spawn` can run, for `which`
 
 import { awkProgram } from './miniawk';
 import { sedProgram } from './minised';
@@ -31,7 +16,7 @@ class ExitError extends Error { constructor(code) { super('exit'); this.code = c
 class BreakError extends Error { constructor(kind, n = 1) { super(kind); this.kind = kind; this.n = n; } }
 class ReturnError extends Error { constructor(code) { super('return'); this.code = code; } }
 
-// ── tokens ──────────────────────────────────────────────────────────────────
+// tokens
 
 // A word is a list of parts: { t: 'lit'|'sq'|'dq'|'var'|'arith'|'cmd', v }
 function tokenize(input) {
@@ -117,7 +102,7 @@ function tokenize(input) {
 
 const plain = (tok) => tok?.type === 'word' && tok.parts.every((p) => p.t === 'lit') ? tok.parts.map((p) => p.v).join('') : null;
 
-// ── parser ──────────────────────────────────────────────────────────────────
+// parser
 
 function parse(src) {
   const toks = tokenize(src);
@@ -275,7 +260,7 @@ function parse(src) {
   return tree;
 }
 
-// ── arithmetic: $(( i + 1 )), $(( n % 2 == 0 )) ─────────────────────────────
+// arithmetic: $(( i + 1 )), $(( n % 2 == 0 ))
 
 function arith(expr, getVar, setVar) {
   const toks = expr.match(/\d+|[A-Za-z_]\w*|\+\+|--|\*\*|<=|>=|==|!=|&&|\|\||<<|>>|[-+*/%()<>!=?:]/g) || [];
@@ -307,7 +292,7 @@ function arith(expr, getVar, setVar) {
   return ternary();
 }
 
-// ── the shell ───────────────────────────────────────────────────────────────
+// the shell
 
 const globToRe = (g) => new RegExp(`^${g.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`);
 
@@ -412,7 +397,7 @@ export function createShell({ fs, spawn, env = {}, cwd = '/', root = '', user = 
 
   const parseOrThrow = (src) => parse(src);
 
-  // ── commands ──
+  // commands
   const B = {}; // builtins: async (args, io) → exit code
   const out = (io, s) => { if (outLen > maxOutput) return; outLen += s.length; io.write(s); };
   const err = (io, s) => { outLen += s.length; (io.writeErr || io.write)(s); };

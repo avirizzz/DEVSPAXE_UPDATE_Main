@@ -1,13 +1,7 @@
 /**
- * Tidy-ish tree layout. Leaves take consecutive horizontal slots in order;
- * every parent sits centred over its first and last child. Nothing can
- * overlap, and children always sit under their own parent — which is what
- * the old renderers got wrong by laying each level out as an independent
- * flex row (children drifted away from their parents from level 3 down).
- *
- * Input:  { key, children: [...], ghost? }  (any extra fields pass through)
- * Output: { nodes: [{ node, x, y, depth }], edges: [{ from, to }], width, height }
- * where x/y are the node's centre in pixels.
+ * Tidy tree layout: leaves take consecutive horizontal slots, parents centre over their first and last child.
+ * Input:  { key, children: [...], ghost? }  (extra fields pass through)
+ * Output: { nodes: [{ node, x, y, depth }], edges: [{ from, to }], width, height }, x/y being node centres in px.
  */
 export function layoutTree(root, { nodeWidth = 44, nodeHeight = 44, gapX = 14, gapY = 46, padding = 12 } = {}) {
   if (!root) return { nodes: [], edges: [], width: 0, height: 0 };

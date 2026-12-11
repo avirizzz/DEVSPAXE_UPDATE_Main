@@ -10,10 +10,7 @@ let booting = null;
 export async function getWebContainer() {
   if (instance) return instance;
   if (booting) return booting;
-  // `coep` has to match the Cross-Origin-Embedder-Policy the page itself is
-  // served with (vite.config.js, vercel.json, public/_headers all send
-  // `credentialless`). Left out, it defaults to `require-corp`, and preview
-  // iframes are blocked even though servers start fine.
+  // `coep` must match the page's Cross-Origin-Embedder-Policy (`credentialless`), else preview iframes are blocked.
   booting = WebContainer.boot({ coep: 'credentialless', workdirName: 'devspaxe' })
     .then((wc) => { instance = wc; return wc; })
     .finally(() => { booting = null; });

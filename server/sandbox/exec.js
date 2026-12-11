@@ -1,22 +1,6 @@
-// ─────────────────────────────────────────────────────────────────────────
-// Every process that touches submitted code — compiling it or running it,
-// on every endpoint — is started through here, never with a bare
-// execFile/spawn. Three things are guaranteed for each one:
-//
-// 1. A minimal environment (env() below). Node otherwise hands a child the
-//    whole of process.env, which includes GROQ_API_KEY, SUPABASE_ANON_KEY
-//    and anything else in server/.env — readable with one os.environ.
-// 2. Its working directory is that job's own scratch dir (an absolute path
-//    is required; anything else is refused rather than defaulting to the
-//    server's own directory, where server/.env and the source live).
-// 3. With SANDBOX_USER set (the Docker image does), it runs as that
-//    separate OS user via `sudo -n -u <user> <wrapper>`, so it cannot read
-//    /app or /proc/<server pid>/environ. sudo makes itself full root, which
-//    means the server can't signal it — stopping a job is done by running
-//    the wrapper's --kill-group mode as the sandbox user instead, and the
-//    job dir (which then holds files the server user may not be able to
-//    delete) is emptied by its --cleanup mode. See server/README.md.
-// ─────────────────────────────────────────────────────────────────────────
+// Every process touching submitted code starts here. It gets a minimal env (not process.env, which holds API keys),
+// a job-owned absolute cwd (never the server dir), and with SANDBOX_USER set runs as that OS user via sudo.
+// sudo makes the child root, so the server cannot signal it: kill and cleanup go through the wrapper's --kill-group/--cleanup modes.
 const { execFile, spawn } = require('child_process');
 const fs = require('fs').promises;
 const os = require('os');
@@ -26,8 +10,7 @@ const SUDO_BIN = '/usr/bin/sudo';
 const DEFAULT_WRAPPER = path.join(__dirname, 'run-limited.sh');
 const JOB_DIR_PREFIX = 'devspaxe-';
 const HELPER_TIMEOUT_MS = 10_000;
-// After asking for a kill, how long to wait for the process to actually go
-// before giving up on it (so a failed kill can't pin a queue slot forever).
+// How long to wait for a killed process to exit before giving up, so a failed kill cannot pin a queue slot.
 const KILL_GRACE_MS = 5_000;
 
 function createSandbox({ user = null, wrapper = null, parentEnv = process.env } = {}) {
@@ -85,8 +68,7 @@ function createSandbox({ user = null, wrapper = null, parentEnv = process.env } 
       return;
     }
     if (!child.pid) return; // never started
-    // The child is sudo (root), leader of its own process group (detached);
-    // the program shares that group. Kill the group as the sandbox user.
+// The child is sudo (root) and leads its own process group; kill that group as the sandbox user.
     helper(['--kill-group', String(child.pid)]).then(({ error, stderr }) => {
       if (error) console.error(`[sandbox] kill of job ${child.pid} failed: ${stderr.trim() || error.message}`);
     });
@@ -118,8 +100,7 @@ function createSandbox({ user = null, wrapper = null, parentEnv = process.env } 
         cwd,
         env: env(cwd),
         maxBuffer,
-        // Unsandboxed, execFile can signal the child itself. Through sudo it
-        // can't (EPERM), so the deadline is enforced by kill() below instead.
+// Through sudo the child cannot be signalled (EPERM), so kill() enforces the deadline.
         ...(sandboxUser ? { detached: true } : { timeout: timeoutMs }),
       }, (error, stdout, stderr) => {
         // e.g. maxBuffer: execFile tried to signal sudo itself and couldn't.
@@ -162,9 +143,7 @@ function createSandbox({ user = null, wrapper = null, parentEnv = process.env } 
     }
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
     if (sandboxUser) {
-      // mkdtemp makes it 0700 for the server user; the sandbox user has to
-      // write its compiler output here. Only the server and the sandbox
-      // user exist in the container, and jobs already share the sandbox uid.
+// mkdtemp gives 0700; the sandbox user must write compiler output here. Only the server and sandbox users exist in the container.
       try {
         await fs.chmod(dir, 0o777);
       } catch (e) {

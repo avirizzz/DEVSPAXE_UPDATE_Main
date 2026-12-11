@@ -4,15 +4,10 @@ import { makeSandboxShell } from './sandboxShell';
 
 const WORKSPACE = '/home/runner/work/project'; // where GitHub checks out your repo
 
-// Running a pipeline from the pipeline block, two ways, with one result shape:
-//   simulatePipeline — instant: realistic logs and timings, any step can be
-//                      told to fail, so "what happens when tests break" is a click
-//   runPipelineForReal — the `run:` commands really execute in the browser's
-//                      Node (WebContainer) against a project's files
-// Result: { runs, why, jobs: [{ key, jobId, name, status, reason, start, end, steps: [{ name, status, start, end, lines }] }] }
-// status: queued · running · success · failure · skipped
+// Running a pipeline two ways with one result shape: simulatePipeline (instant, any step can be told to fail) and runPipelineForReal (`run:` commands execute in the browser WebContainer).
+// Result: { runs, why, jobs: [{ key, jobId, name, status, reason, start, end, steps: [{ name, status, start, end, lines }] }] }; status: queued | running | success | failure | skipped
 
-// ── simulated logs ──────────────────────────────────────────────────────────
+// simulated logs
 
 const actionName = (uses) => String(uses || '').split('@')[0];
 
@@ -75,7 +70,7 @@ function fakeRun(step, ctx, fail) {
   return { s: Math.max(0.5, s), lines };
 }
 
-// ── shared: walk the jobs in order ─────────────────────────────────────────
+// shared: walk the jobs in order
 
 function instancesOf(job) {
   return job.combos.map((combo, i) => ({
@@ -111,7 +106,7 @@ function jobGate(job, results, ctx) {
   return { run: false, reason: `Skipped — \`if: ${job.if}\` was false for this run.` };
 }
 
-// ── simulated ───────────────────────────────────────────────────────────────
+// simulated
 
 /** failSteps: Set of "jobId:stepIndex" that should fail. */
 export function simulatePipeline(analysis, { event = 'push', branch = 'main', failSteps = new Set(), runNumber = 1 } = {}) {
@@ -154,7 +149,7 @@ export function simulatePipeline(analysis, { event = 'push', branch = 'main', fa
   return { runs: true, why: '', jobs: results };
 }
 
-// ── for real, in the browser's Node ─────────────────────────────────────────
+// for real, in the browser's Node
 
 const ANSI = /\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07/g; // eslint-disable-line no-control-regex
 const STEP_TIMEOUT_MS = 120_000;
@@ -291,7 +286,7 @@ export async function runPipelineForReal(analysis, { event = 'push', branch = 'm
   }
 }
 
-// ── starting points ─────────────────────────────────────────────────────────
+// starting points
 
 const lock = (name) => `${JSON.stringify({ name, version: '1.0.0', lockfileVersion: 3, requires: true, packages: { '': { name, version: '1.0.0' } } }, null, 2)}\n`;
 

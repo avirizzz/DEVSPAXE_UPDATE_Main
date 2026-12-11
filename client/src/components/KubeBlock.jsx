@@ -10,12 +10,7 @@ import { useContextMenu, inTextField } from './contextMenuUtils';
 import { blockMenuItems } from './editor/blockActions';
 import { useDialog } from './dialogContext';
 
-/**
- * Kubernetes manifests, checked the way the API server (and a careful
- * reviewer) would, then applied to a pretend cluster you can poke: scale a
- * Deployment, delete a pod and watch it come back, roll out a new image
- * (or a broken one), send requests through a Service.
- */
+/** Kubernetes manifests, checked like the API server would, then applied to a pretend cluster you can poke. */
 
 const TICK_MS = 700;
 const PHASE = {

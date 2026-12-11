@@ -2,11 +2,7 @@ import { executeCode } from '../codeRunner';
 import { runPython, startRepl, replLine, pip, interruptPython } from './python';
 import { runInteractive } from './remoteRun';
 
-// Programming languages in the terminal.
-//   python3 / pip  — CPython (Pyodide) in the browser: scripts, -c, -m, the >>> prompt, input(), pip install
-//   gcc g++ javac java — compiled and run on the DEVSPAXE server (the browser has no C or Java compiler).
-//     `g++ main.cpp` really compiles (errors come back as the compiler wrote them) and leaves an
-//     ./a.out that, when run, is executed on the server with its arguments and input.
+// Languages in the terminal: python3/pip run in the browser (Pyodide); gcc, g++, javac and java compile and run on the DEVSPAXE server.
 
 const SKIP_DIRS = new Set(['node_modules', '.git', '__pycache__', '.venv', '.npm', '.cache']);
 const EXEC_MAGIC = '#!devspaxe-exec';
@@ -41,7 +37,7 @@ const READS_INPUT = {
   java: /\b(Scanner|BufferedReader|System\.in|Console)\b/,
 };
 
-// #include "util.h" pulls the header in (once) — the server compiles a single file
+// #include "util.h" pulls the header in once; the server compiles a single file
 async function inlineIncludes(tfs, text, dir, seen = new Set()) {
   const lines = text.split('\n');
   const out = [];
@@ -177,7 +173,7 @@ export function makeLangCommands(api) {
     return r.code;
   }
 
-  // ── C / C++ ──
+  // C / C++
   const compiler = (name, cxxByDefault) => async (args, io, ctx) => {
     let output = 'a.out';
     const sources = [];
@@ -209,7 +205,7 @@ export function makeLangCommands(api) {
     return 0;
   };
 
-  // ── Java ──
+  // Java
   async function javac(args, io, ctx) {
     let outDir = null;
     const sources = [];

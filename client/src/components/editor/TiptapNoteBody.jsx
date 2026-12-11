@@ -198,7 +198,7 @@ export default function TiptapNoteBody({
   useEffect(() => { statusCbRef.current = onSaveStatusChange; }, [onSaveStatusChange]);
   useEffect(() => { outlineCbRef.current = onOutlineChange; activeCbRef.current = onActiveHeadingChange; }, [onOutlineChange, onActiveHeadingChange]);
 
-  // ── outline: the note's headings, and which one you're reading ──
+  // outline: the note's headings, and which one you're reading
   const reportActiveHeading = useCallback(() => {
     const editor = editorRef.current;
     const box = scrollRef.current;
@@ -240,7 +240,7 @@ export default function TiptapNoteBody({
     statusCbRef.current?.(errorRef.current && !busy ? 'error' : busy ? 'saving' : 'saved');
   }, []);
 
-  // --- saving ---------------------------------------------------------------
+  // saving
 
   const saveDocNow = useCallback(async () => {
     if (docTimerRef.current) { clearTimeout(docTimerRef.current); docTimerRef.current = null; }
@@ -288,8 +288,7 @@ export default function TiptapNoteBody({
     if (readOnlyRef.current) return; // view-only: local state (e.g. playback) only, never saved
     const existing = blockSavesRef.current.get(id);
     if (existing) clearTimeout(existing.timer);
-    // Merge rather than replace: a language change followed by typing within
-    // the debounce window used to drop the language change entirely.
+    // Merge rather than replace, so a language change isn't lost to typing within the debounce window.
     const merged = { ...(existing?.updates || {}), ...updates };
     const timer = setTimeout(() => flushBlock(id), BLOCK_SAVE_DELAY);
     blockSavesRef.current.set(id, { timer, updates: merged });
@@ -314,7 +313,7 @@ export default function TiptapNoteBody({
     Array.from(blockSavesRef.current.keys()).forEach((id) => flushBlock(id));
   }, [saveDocNow, flushBlock]);
 
-  // --- embed reconciliation ----------------------------------------------
+  // embed reconciliation
   // Keeps every embed node pointing at its own row in this note:
   //  - the same blockId twice (copy/paste inside the note) → the copy gets
   //    its own cloned row, so the two no longer edit/delete each other;
@@ -385,7 +384,7 @@ export default function TiptapNoteBody({
     }, 250);
   }, []);
 
-  // --- editor ----------------------------------------------------------------
+  // editor
 
   const insertBlock = useCallback(async (editor, type) => {
     if (readOnlyRef.current) return;
@@ -601,7 +600,7 @@ export default function TiptapNoteBody({
     return () => { unregisterAnchor(); unregisterNote(); };
   }, [noteId, tutor]);
 
-  // --- load ------------------------------------------------------------------
+  // load
 
   useEffect(() => {
     if (!editor || !noteId) return;
@@ -621,9 +620,7 @@ export default function TiptapNoteBody({
         if (isRealDoc(doc)) {
           lastSavedDocRef.current = doc;
         } else {
-          // Still on the old flat-block model (created before the migration
-          // ran): convert in place so nothing looks empty, and persist the
-          // conversion the first time someone with edit access opens it.
+          // Old flat-block note (pre-migration): convert in place and persist on first open with edit access.
           doc = buildDocFromBlocks(rows || []);
           needsPersistRef.current = (rows || []).length > 0;
         }
@@ -678,7 +675,7 @@ export default function TiptapNoteBody({
     });
   }, [loadedTick, readOnly, publicMode, editor, saveDocNow, runReconcile, store]);
 
-  // --- realtime collaboration ------------------------------------------------
+  // realtime collaboration
 
   useEffect(() => {
     if (!editor || !noteId || publicMode) return;
@@ -717,7 +714,7 @@ export default function TiptapNoteBody({
     return () => { supabase.removeChannel(channel); };
   }, [editor, noteId, publicMode, store, scheduleReconcile]);
 
-  // --- flush on leave ---------------------------------------------------
+  // flush on leave
 
   useEffect(() => {
     window.addEventListener('beforeunload', flushAll);

@@ -14,15 +14,7 @@ import { useContextMenu, inTextField } from './contextMenuUtils';
 import { blockMenuItems } from './editor/blockActions';
 import { useDialog } from './dialogContext';
 
-/**
- * A CI/CD pipeline in GitHub Actions YAML. As you type it's checked the way
- * GitHub would check it (problems underlined, explained in plain words) and
- * drawn as jobs in the order they run. Then either:
- *   Simulate     — instant, with realistic logs; make any step fail to see
- *                  what's skipped, what still runs (if: always()), and why
- *   Run for real — the run: commands execute in the browser's Node against a
- *                  real project (a sample one, or a Web App block in the note)
- */
+/** A CI/CD pipeline in GitHub Actions YAML: checked as you type, drawn as jobs, then simulated or run for real. */
 
 const SIM_SPEED = 9; // simulated seconds per real second
 const EVENTS = ['push', 'pull_request', 'workflow_dispatch'];
@@ -95,7 +87,6 @@ export default function PipelineBlock({ block, allBlocks = [], onUpdate, readOnl
   const project = source === 'sample' ? files : (webApps.find((b) => b.id === source)?.content?.files || files);
   const set = (patch) => onUpdate({ content: { ...c, ...patch } });
 
-  // underline problems in the editor
   useEffect(() => {
     const monaco = monacoRef.current;
     const model = editorRef.current?.getModel();

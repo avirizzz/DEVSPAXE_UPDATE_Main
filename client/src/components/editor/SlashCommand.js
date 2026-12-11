@@ -5,20 +5,10 @@ import { ReactRenderer } from '@tiptap/react';
 import tippy from 'tippy.js';
 import SlashCommandMenu from './SlashCommandMenu';
 
-// @tiptap/suggestion defaults every instance to the SAME plugin key unless
-// given its own — two Suggestion-based extensions in one editor (this one
-// and the "[[" note-link extension) would otherwise collide with
-// "Adding different instances of a keyed plugin (suggestion$)".
+// Give this Suggestion its own plugin key; two @tiptap/suggestion instances in one editor otherwise collide on "suggestion$".
 const SlashCommandPluginKey = new PluginKey('slashCommand');
 
-/**
- * Tiptap's own documented pattern for a "/" menu — replaces the hand-rolled
- * caret-tracking this app's note-link [[ trigger uses, for this one
- * trigger specifically. Selecting an item runs its `command(editor, range)`,
- * which is responsible for deleting the "/query" range and inserting
- * whatever it wants (a plain node, or — for embeds — creating the backing
- * `blocks` row first, then inserting the embed node that references it).
- */
+/** Tiptap's "/" menu. An item's `command(editor, range)` deletes the "/query" range and inserts what it wants (for embeds: create the blocks row, then the node). */
 export function createSlashCommandExtension(commandList) {
   return Extension.create({
     name: 'slashCommand',

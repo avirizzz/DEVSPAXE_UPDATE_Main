@@ -17,8 +17,7 @@ export async function executeCode(language, code, stdin = '', { compileOnly = fa
   }
 
   try {
-    // /api/execute requires a signed-in session — it runs arbitrary code
-    // server-side and must never be reachable anonymously.
+    // /api/execute runs arbitrary code server-side, so it requires a signed-in session.
     const { data: { session } } = await supabase.auth.getSession();
     if (!session?.access_token) {
       return { output: '', error: 'You must be signed in to run code.' };
@@ -75,9 +74,7 @@ export async function executeCode(language, code, stdin = '', { compileOnly = fa
   }
 }
 
-// Runs the same program once per stdin (test cases) in a single request.
-// JavaScript runs in the browser, so it's just looped locally; each case's
-// stdin reaches the program as the global string __STDIN__.
+// Runs the program once per stdin in one request; JavaScript is looped locally, with stdin as the global __STDIN__.
 export async function executeBatch(language, code, stdins) {
   const lang = language.toLowerCase();
   if (lang === 'javascript' || lang === 'js') {
@@ -112,10 +109,7 @@ export async function executeBatch(language, code, stdins) {
   return Array.isArray(result.results) ? result.results : stdins.map(() => ({ output: '', error: 'Malformed response from server.' }));
 }
 
-// Runs the user's Python through the server's tracing harness (sys.settrace)
-// and returns a snapshots[] array — one entry per executed line, with that
-// line's locals — so a trace viewer can scrub through the student's own
-// code the same way DiagramBlock scrubs through an algorithm simulation.
+// Runs Python through the server's sys.settrace harness; returns snapshots[] (one per executed line, with locals).
 export async function traceCode(language, code, stdin = '') {
   const lang = language.toLowerCase();
   if (lang !== 'python') {
@@ -155,14 +149,7 @@ export async function traceCode(language, code, stdin = '') {
   }
 }
 
-// Escapes the one sequence that can break out of the <script> block we embed
-// user code into below: if the user's source contains the literal text
-// "</script" (inside a string, a regex, or a comment — the HTML parser
-// doesn't know or care), the browser closes our <script> tag right there
-// and everything after it renders as inert markup instead of running. The
-// inserted backslash is semantically a no-op everywhere JS could legally
-// contain this sequence (an escaped "/" in a string or regex literal, or
-// just extra text in a comment) while being opaque to the HTML tokenizer.
+// "</script" in user code would close our embedding <script> tag; the backslash is a no-op in JS but opaque to the HTML tokenizer.
 function escapeScriptClose(code) {
   return code.replace(/<\/script/gi, '<\\/script');
 }
@@ -185,11 +172,7 @@ function executeJavaScript(code, stdin = '') {
       if (iframe.parentNode) document.body.removeChild(iframe);
     };
 
-    // Removing the iframe tears down everything running inside it —
-    // including a Worker stuck in an infinite loop — immediately. Unlike
-    // running user code directly on the iframe's own thread, a stuck
-    // Worker here never blocks this timeout (or the rest of the page)
-    // from firing, since Workers run on their own thread by design.
+    // Removing the iframe kills everything inside, including a Worker stuck in a loop, and the Worker never blocks this timeout.
     const timeout = setTimeout(() => {
       if (settled) return;
       settled = true;
@@ -215,14 +198,7 @@ function executeJavaScript(code, stdin = '') {
 
     window.addEventListener('message', handler);
 
-    // The user's code runs inside a dedicated Worker, created from within
-    // this sandboxed (opaque-origin) iframe. Two properties, both needed:
-    //  - the Worker inherits the iframe's opaque origin, so it still has
-    //    no access to this app's cookies/storage, same as before;
-    //  - the Worker gets its own thread, so a `while(true){}` in user code
-    //    can no longer block the host tab's main thread and prevent our
-    //    own timeout from ever running (the iframe-is-same-thread approach
-    //    this replaced could hang the whole tab on exactly that input).
+    // The code runs in a Worker inside the opaque-origin iframe: no access to app cookies/storage, and a `while(true){}` can't block the host tab or this timeout.
     const safeCode = escapeScriptClose(code);
     const html = `<!DOCTYPE html><html><body><script>
       const workerSource = ${JSON.stringify(`

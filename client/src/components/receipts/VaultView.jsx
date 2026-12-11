@@ -4,11 +4,7 @@ import Receipt from './Receipt';
 import { getReceipts, deleteReceipt, receiptsSynced, totalMinutes, formatMinutes, monthKey } from '../../lib/receipts';
 import { useDialog } from '../dialogContext';
 
-/**
- * The Vault: every study receipt, kept month by month in a wall of
- * safe-deposit boxes. Open a box and that month's receipts are pinned up
- * on a corkboard; click one to read it full size.
- */
+/** The Vault: every study receipt by month in safe-deposit boxes; open one to see that month on a corkboard. */
 
 const PIN_COLORS = ['#d63a3a', '#2f6fd6', '#e0a21f', '#2e9a5a', '#8a4fd6'];
 const monthName = (key, opts = { month: 'long', year: 'numeric' }) => new Date(`${key}-15T12:00:00`).toLocaleDateString(undefined, opts);
@@ -96,7 +92,7 @@ export default function VaultView({ onClose }) {
         {!receipts ? (
           <p className="flex items-center gap-2 text-[13px] text-ink-muted"><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Unlocking…</p>
         ) : current ? (
-          /* ── the corkboard ── */
+          /* the corkboard */
           <section aria-label={`Receipts from ${monthName(current.key)}`} className="corkboard rounded-md px-6 pb-12 pt-10 sm:px-10">
             <ul className="flex flex-wrap items-start justify-center gap-x-8 gap-y-12">
               {current.list.map((r) => {
@@ -122,7 +118,7 @@ export default function VaultView({ onClose }) {
             <p className="max-w-sm text-[13px] text-[#a9aab0]">Print a receipt from the terminal on your home page after a study session — it’s kept here, month by month.</p>
           </div>
         ) : (
-          /* ── the wall of safe-deposit boxes ── */
+          /* the wall of safe-deposit boxes */
           <section aria-label="Months" className="vault-wall rounded-xl p-5 sm:p-8">
             <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {months.map((m) => (

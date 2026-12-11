@@ -1,12 +1,6 @@
 // Task 'agent': the in-app assistant that drives the UI through tool calls.
-//
-// Trust model: everything in the request (messages, appContext, tool results)
-// and everything the model returns (text, tool names, tool args) is untrusted.
-// The request is strictly validated; model tool calls are checked against
-// agent-tools.json (types, enums, lengths, caps, id format, required, no extra
-// keys) and only the first valid one is returned. The client executes it and
-// confirms destructive tools with the user. Code solutions are stripped from
-// plain-text replies.
+// Request and model output are untrusted: requests are validated, tool calls are checked against agent-tools.json
+// (types, enums, caps, no extra keys) and only the first valid one is returned. Code solutions are stripped from text replies.
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -39,7 +33,7 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const get = (o, k) => (hasOwn(o, k) ? o[k] : undefined);
 
-// ─── Tool schemas (checked once at load: a bad file fails at startup) ─────────
+// Tool schemas (checked at load, so a bad file fails at startup)
 
 const SUPPORTED = {
   string: ['type', 'description', 'minLength', 'maxLength', 'pattern', 'enum'],
@@ -129,7 +123,7 @@ function pickToolCall(toolCalls) {
   return null;
 }
 
-// ─── Request validation ────────────────────────────────────────────────────────
+// Request validation
 
 function str(v, name, max, { optional = false } = {}) {
   if (v === undefined || v === null) {
@@ -241,7 +235,7 @@ function validateMessages(raw) {
       if (typeof toolName !== 'string' || !TOOL_MAP.has(toolName)) throw new AgentBadRequest(`${name}.tool_calls[0].name is not a known tool`);
       const args = get(c, 'args');
       if (!isObj(args)) throw new AgentBadRequest(`${name}.tool_calls[0].args must be an object`);
-      // Echo of a call this server returned: it must still match the schema.
+// Echo of a call this server returned: must still match the schema
       if (!argsValid(toolName, args)) throw new AgentBadRequest(`${name}.tool_calls[0].args do not match the tool`);
       const argsJson = JSON.stringify(args);
       if (argsJson.length > MAX_ARGS_JSON) throw new AgentBadRequest(`${name}.tool_calls[0].args is too large`);
@@ -275,7 +269,7 @@ function validateAgent(body) {
   };
 }
 
-// ─── Prompt building ───────────────────────────────────────────────────────────
+// Prompt building
 
 // Keep data from closing (or opening) the <context> block early.
 const neutralize = (s) => s.replace(/<\s*\/?\s*context\s*>/gi, (t) => t.replace(/</g, '‹').replace(/>/g, '›'));
@@ -330,8 +324,7 @@ function toGroq(m) {
   return { role: m.role, content: neutralize(m.content) };
 }
 
-// Budget: the latest user message and the latest tool result are never cut;
-// then the app context (capped); then older turns, newest first, until full.
+// Budget: latest user message and tool result are never cut, then app context (capped), then older turns newest first.
 function buildAgentMessages({ messages, appContext, tutorContext }) {
   const lastUser = messages.map((m) => m.role).lastIndexOf('user');
   const lastTool = messages.map((m) => m.role).lastIndexOf('tool');
@@ -358,7 +351,7 @@ function buildAgentMessages({ messages, appContext, tutorContext }) {
   return [{ role: 'system', content: system }, ...rest];
 }
 
-// ─── Run ──────────────────────────────────────────────────────────────────────
+// Run
 
 const MODEL_RE = /^[A-Za-z0-9._:/-]{1,100}$/;
 function agentModels(env = {}) {
@@ -395,9 +388,8 @@ async function runAgent(input, { apiKey, fetchImpl, env, guardModels }) {
   const level = input.tutorContext ? input.tutorContext.level : undefined;
   if (typeof level === 'number' && level < 6) {
     let retried = null;
-    // ruleCheck, regenerate and strip always run here. The guard model only
-    // joins in with a problem in hand (tutorContext.problem): the agent sees
-    // no code, so without a problem there is no solution for it to leak.
+// ruleCheck, regenerate and strip always run. The guard model only joins when tutorContext.problem exists;
+// the agent sees no code, so otherwise there is nothing to leak.
     const withModel = input.tutorContext.problem === true;
     const chatFn = withModel
       ? (opts) => groq.chat({ ...opts, models: guardModels, fetchImpl, apiKey, timeoutMs: GUARD_TIMEOUT_MS })

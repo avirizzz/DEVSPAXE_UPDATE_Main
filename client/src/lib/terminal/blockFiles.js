@@ -2,9 +2,7 @@ import { SAMPLE_PROJECT } from '../pipelineRun';
 import { HOME } from './termFs';
 import { runnableCode } from '../codeLanguage';
 
-// A note's block as files in the terminal (~/notes/<note>/…), the command
-// that runs it, and which file stands for which part of the block — so a
-// file saved in the terminal's editor goes back into the note.
+// A note's block as files in the terminal (~/notes/<note>/…), its run command, and which file maps to which part of the block.
 
 const EXT = { python: 'py', javascript: 'js', typescript: 'ts', cpp: 'cpp', 'c++': 'cpp', c: 'c', java: 'java', go: 'go', rust: 'rs', ruby: 'rb', php: 'php', bash: 'sh', shell: 'sh', sh: 'sh', html: 'html', css: 'css', sql: 'sql', json: 'json', yaml: 'yaml', markdown: 'md', kotlin: 'kt', swift: 'swift', csharp: 'cs' };
 export const slug = (s, fallback) => (String(s || '').toLowerCase().replace(/\.[a-z0-9]+$/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || fallback);

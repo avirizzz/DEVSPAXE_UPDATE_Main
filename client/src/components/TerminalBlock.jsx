@@ -10,11 +10,7 @@ import { useContextMenu, inTextField } from './contextMenuUtils';
 import { blockMenuItems } from './editor/blockActions';
 import { useDialog } from './dialogContext';
 
-/**
- * A terminal inside a note (/terminal): the same shell as the docked panel,
- * starting in this note's folder (~/notes/<note>), optionally running a
- * command when it opens — `python3`, `node`, `docker run -it alpine sh`…
- */
+/** A terminal in a note (/terminal): the docked panel's shell, starting in this note's folder, optionally running a command on open. */
 
 const tilde = (p) => (p === HOME ? '~' : p.startsWith(`${HOME}/`) ? `~${p.slice(HOME.length)}` : p);
 

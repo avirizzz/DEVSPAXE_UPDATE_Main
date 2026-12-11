@@ -15,13 +15,10 @@ const { createTutorRouter } = require('./tutor/handler');
 const app = express();
 const PORT = process.env.PORT || 5001;
 
-// This server sits behind a reverse proxy in every real deployment (Render,
-// etc). Without this, req.ip is the PROXY's address for every request, so
-// the per-IP rate limiter below collapses into one shared global limit —
-// one user can lock out everyone else.
+// Behind a reverse proxy: without this, req.ip is the proxy address and the per-IP limiter becomes one global limit.
 app.set('trust proxy', 1);
 
-// ─── Startup validation ───────────────────────────────────────────────────────
+// Startup validation
 if (!process.env.FRONTEND_URL) {
   console.warn(
     '[WARN] FRONTEND_URL environment variable is not set. ' +
@@ -29,14 +26,9 @@ if (!process.env.FRONTEND_URL) {
   );
 }
 
-// ─── Auth ───────────────────────────────────────────────────────────────────
-// /api/execute runs arbitrary code on this box. It must only ever be
-// reachable by a signed-in DEVSPAXE user, never anonymously — an open
-// execution endpoint is a free compute/credential-exfiltration primitive
-// for anyone who finds the URL. We verify the same Supabase session JWT
-// the client already holds; this does NOT need the service role key, just
-// the public URL/anon key (getUser() asks Supabase Auth to validate the
-// token itself).
+// Auth
+// /api/execute runs arbitrary code, so only signed-in users may reach it. Validates the
+// Supabase session JWT via getUser() (needs only the public URL/anon key).
 let supabaseAuthClient = null;
 if (process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY) {
   supabaseAuthClient = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY);
@@ -72,7 +64,7 @@ async function requireAuth(req, res, next) {
   }
 }
 
-// ─── CORS ─────────────────────────────────────────────────────────────────────
+// CORS
 const ALLOWED_ORIGINS = [
   'http://localhost:5173',
   'http://localhost:3000',
@@ -81,7 +73,7 @@ const ALLOWED_ORIGINS = [
 
 app.use(cors({
   origin: (origin, callback) => {
-    // Allow requests with no origin (e.g. server-to-server health checks from Render/UptimeRobot)
+// Allow no-origin requests (server-to-server health checks)
     if (!origin) return callback(null, true);
     if (ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
     callback(new Error('Not allowed by CORS'));
@@ -89,18 +81,15 @@ app.use(cors({
   credentials: true,
 }));
 
-// ─── Security Headers ─────────────────────────────────────────────────────────
+// Security headers
 app.use((req, res, next) => {
   res.setHeader('Cross-Origin-Embedder-Policy', 'credentialless');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   next();
 });
 
-// ─── Tutor (/api/tutor) ───────────────────────────────────────────────────────
-// Mounted BEFORE the global body parser so the tutor router's own 32kb JSON
-// limit is the one that applies. Per-user limits, keyed like executeLimiter;
-// they are passed into the router so they cover POST / (model calls) but not
-// GET /status, which still requires auth.
+// Tutor. Mounted before the global body parser so the router's own 32kb JSON limit applies.
+// Limiters cover POST / (model calls) but not GET /status, which still requires auth.
 const tutorRateLimited = (req, res, next, options) => {
   const reset = req.rateLimit?.resetTime;
   const ms = reset instanceof Date ? reset.getTime() - Date.now() : options.windowMs;
@@ -127,21 +116,16 @@ const tutorDailyLimiter = rateLimit({
 });
 app.use('/api/tutor', requireAuth, createTutorRouter({ limiters: [tutorLimiter, tutorDailyLimiter] }));
 
-// ─── Body Parser ──────────────────────────────────────────────────────────────
+// Body parser
 app.use(express.json({ limit: '256kb' })); // Hard limit on request body size
 
-// ─── Rate Limiter (for /api/execute only) ─────────────────────────────────────
-// Keyed by the authenticated user id (requireAuth runs before this), not
-// req.ip — correct per-user limiting regardless of proxying, and a single
-// user can't be starved by sharing a NAT/office IP with others.
+// Rate limiter for /api/execute, keyed by user id (requireAuth runs first) so proxies and shared NATs do not matter.
 const executeLimiter = rateLimit({
   windowMs: 60 * 1000,       // 1 minute window
   max: 10,                   // Max 10 execution requests per user per minute
   standardHeaders: true,
   legacyHeaders: false,
-  // ipKeyGenerator collapses an IPv6 address to its /56 subnet for the
-  // (unauthenticated) fallback — keying on the raw address would let one
-  // IPv6 client rotate addresses to dodge the limit.
+// ipKeyGenerator groups IPv6 by /56 so one client cannot dodge the limit by rotating addresses.
   keyGenerator: (req) => req.user?.id || ipKeyGenerator(req.ip),
   message: {
     error: 'Rate limit reached — you can run up to 10 code blocks per minute. Please wait a moment.',
@@ -149,23 +133,19 @@ const executeLimiter = rateLimit({
   },
 });
 
-// ─── Execution Queue ──────────────────────────────────────────────────────────
+// Execution queue
 const MAX_CONCURRENT = 3;      // Max simultaneous code executions
 const QUEUE_TIMEOUT_MS = 30000; // Max time a job waits in queue (30s)
 let activeJobs = 0;
 const waitQueue = [];
 
-/**
- * Acquire a slot in the execution pool. Returns a Promise that resolves
- * when a slot is available, or rejects if the queue wait exceeds QUEUE_TIMEOUT_MS.
- */
+/** Acquire an execution slot; rejects if the wait exceeds QUEUE_TIMEOUT_MS. */
 function acquireSlot() {
   if (activeJobs < MAX_CONCURRENT) {
     activeJobs++;
     return Promise.resolve();
   }
 
-  // Queue the request
   return new Promise((resolve, reject) => {
     let timedOut = false;
 
@@ -196,42 +176,36 @@ function releaseSlot() {
   }
 }
 
-// ─── Constants ────────────────────────────────────────────────────────────────
+// Constants
 const MAX_CODE_LENGTH = 50_000;   // 50k characters max
 const MAX_STDIN_LENGTH = 50_000;  // same cap for program input
 const EXEC_TIMEOUT_MS = 15_000;   // 15 second execution timeout per job
-// Every compile/run goes through this: minimal env, cwd = the job's own dir,
-// and (SANDBOX_USER set, as in the Docker image) a separate OS user. Throws
-// at startup on a malformed SANDBOX_USER/SANDBOX_WRAPPER. See sandbox/exec.js.
+// Every compile/run goes through the sandbox (see sandbox/exec.js).
 const sandbox = createSandbox({ user: process.env.SANDBOX_USER, wrapper: process.env.SANDBOX_WRAPPER });
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// Helpers
 /**
- * Run a binary with args, safely via execFile (no shell interpolation),
- * through the fixed resource-limiting wrapper (see sandbox/run-limited.sh).
- * options.cwd (the job's tmpDir) is required — without it this rejects
- * rather than run in the server's own directory.
- * Returns { output, error, exitCode }.
- */
+* Run a binary via execFile (no shell) through the resource-limiting wrapper.
+* options.cwd (the job tmpDir) is required; without it this rejects.
+* @returns {{output, error, exitCode}}
+*/
 function runBinary(bin, args, options = {}) {
   return sandbox.run(bin, args, { ...options, timeoutMs: EXEC_TIMEOUT_MS });
 }
 
-// The real compiler/runtime for a language, or a result object explaining
-// it's missing (see toolchain.js for why we don't just call `g++`/`java`).
-// Job files always sit directly in the job's tmpDir (filenames are validated
-// to contain no '/'), so path.dirname(file) is that tmpDir and is the cwd.
+// The real compiler/runtime for a language, or a result explaining it is missing (see toolchain.js).
+// Job files sit directly in the job tmpDir (filenames contain no '/'), so dirname(file) is the cwd.
 const missing = (name) => ({ output: '', error: toolchain.MISSING[name], exitCode: 127 });
 const compileCpp = (srcFile, outFile) => {
   const cpp = toolchain.tool('cpp');
   return cpp ? runBinary(cpp.bin, [...cpp.args, srcFile, '-o', outFile, '-std=c++17'], { cwd: path.dirname(srcFile) }) : Promise.resolve(missing('cpp'));
 };
-// C goes through the same compiler driver, told the file is C (clang++ and g++ both accept -x c)
+// C goes through the C++ driver with -x c (clang++ and g++ both accept it)
 const compileC = (srcFile, outFile) => {
   const cpp = toolchain.tool('cpp');
   return cpp ? runBinary(cpp.bin, [...cpp.args, '-x', 'c', srcFile, '-o', outFile, '-std=c17'], { cwd: path.dirname(srcFile) }) : Promise.resolve(missing('cpp'));
 };
-// javac lives next to the java launcher toolchain.js found
+// javac lives next to the java launcher
 const compileJava = (file, outDir) => {
   const java = toolchain.tool('java');
   if (!java) return Promise.resolve(missing('java'));
@@ -246,13 +220,9 @@ const runPython = (file, input, args = []) => {
   return py ? runBinary(py.bin, [file, ...args], { input, cwd: path.dirname(file) }) : Promise.resolve(missing('python'));
 };
 
-// ─── Execution tracing (Python only) ─────────────────────────────────────────
-// Wraps the user's own file in a sys.settrace harness that records one
-// snapshot per executed line — {line, locals, depth} — so the client can
-// play back the student's own variables the same way DiagramBlock plays
-// back a snapshots[] array, instead of only animating the three hardcoded
-// algorithms in simulator.js. Only the user's file is traced (the filename
-// check below), never the harness itself or anything it imports.
+// Execution tracing (Python only)
+// Wraps the user's file in a sys.settrace harness recording {line, locals, depth} per executed line.
+// Only the user's file is traced, not the harness or its imports.
 const TRACE_STEP_LIMIT = 2000;
 const TRACE_START_MARKER = '__DEVSPAXE_TRACE_START__';
 const TRACE_END_MARKER = '__DEVSPAXE_TRACE_END__';
@@ -335,7 +305,7 @@ if __exc__ is not None:
 `;
 }
 
-/** Split a tracer run's combined stdout into the program's real output and the parsed trace array. */
+/** Split a tracer run's stdout into the program output and the parsed trace array. */
 function splitTraceOutput(rawOutput) {
   const startIdx = rawOutput.indexOf(TRACE_START_MARKER);
   if (startIdx === -1) {
@@ -355,7 +325,7 @@ function splitTraceOutput(rawOutput) {
   }
 }
 
-// ─── Routes ───────────────────────────────────────────────────────────────────
+// Routes
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
@@ -365,16 +335,15 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// compileOnly: just compile (the browser terminal's `g++ main.cpp` / `javac Main.java`)
-// and report errors; running happens on a later request (`./a.out`, `java Main`).
-// filename: the user's file name, so javac's public-class-matches-file rule holds.
+// compileOnly: compile and report errors only; running happens on a later request.
+// filename: the user's file name, so javac's public-class rule holds.
 app.post('/api/execute', requireAuth, executeLimiter, async (req, res) => {
   const { language, code, stdin, compileOnly = false } = req.body;
-  // command-line arguments for the program (./a.out 5 10) — plain strings, passed via execFile, never a shell
+// program arguments, passed via execFile, never a shell
   const progArgs = Array.isArray(req.body.args) ? req.body.args.filter((a) => typeof a === 'string' && a.length < 1000).slice(0, 32) : [];
   const filename = typeof req.body.filename === 'string' && /^[A-Za-z_][\w-]*\.(java|cpp|cc|c|py)$/.test(req.body.filename) ? req.body.filename : null;
 
-  // ── Input validation ──────────────────────────────────────────────────────
+// Input validation
   if (!language || typeof language !== 'string') {
     return res.status(400).json({ error: 'A valid language is required.' });
   }
@@ -404,7 +373,7 @@ app.post('/api/execute', requireAuth, executeLimiter, async (req, res) => {
     return res.status(400).json({ error: `Language '${lang}' is not supported by the execution engine.` });
   }
 
-  // ── Acquire queue slot ────────────────────────────────────────────────────
+// Acquire queue slot
   try {
     await acquireSlot();
   } catch (e) {
@@ -414,7 +383,7 @@ app.post('/api/execute', requireAuth, executeLimiter, async (req, res) => {
     });
   }
 
-  // ── Execute ───────────────────────────────────────────────────────────────
+// Execute
   let tmpDir;
   try {
     tmpDir = await sandbox.makeJobDir('devspaxe-');
@@ -458,7 +427,7 @@ app.post('/api/execute', requireAuth, executeLimiter, async (req, res) => {
     } else if (lang === 'java') {
       const file = path.join(tmpDir, filename && filename.endsWith('.java') ? filename : 'Main.java');
       await fs.writeFile(file, code, 'utf8');
-      // Java 11+ single-file source execution — no separate compile step needed
+// Java 11+ single-file source execution, no compile step
       result = await runJava(file, programInput, progArgs);
     }
 
@@ -480,9 +449,7 @@ app.post('/api/execute', requireAuth, executeLimiter, async (req, res) => {
   }
 });
 
-// Test cases: the same program run once per stdin, in one request — one
-// rate-limit token for the whole suite, and C++ compiled once rather than
-// once per case.
+// Test cases: the same program run once per stdin, in one request (one rate-limit token, C++ compiled once).
 const MAX_BATCH_CASES = 25;
 
 app.post('/api/execute-batch', requireAuth, executeLimiter, async (req, res) => {
@@ -627,20 +594,16 @@ app.post('/api/trace', requireAuth, executeLimiter, async (req, res) => {
   }
 });
 
-// ─── Interactive runs (the browser terminal's ./a.out, java Main) ─────────────
-// A program that asks and waits — scanf, cin, Scanner — needs its input while
-// it runs, not up front. POST /api/run starts one and answers with a stream of
-// newline-delimited JSON events ({type:'started',id} · {type:'out'|'err',data}
-// · {type:'exit',code}); POST /api/run/:id/input sends what the student typed
-// ({data} or {eof:true}); POST /api/run/:id/kill stops it. One at a time per
-// user, a few per server, and a program that sits idle is stopped.
+// Interactive runs (the browser terminal's ./a.out, java Main)
+// POST /api/run streams newline-delimited JSON events ({type:'started'|'out'|'err'|'exit'}),
+// /api/run/:id/input sends typed input ({data} or {eof:true}), /api/run/:id/kill stops it.
+// Limits: one run per user, a few per server, idle programs are stopped.
 const RUNS = new Map(); // id → { child, userId, timers }
 const MAX_INTERACTIVE = 6;
 const RUN_IDLE_MS = 120_000;
 const RUN_MAX_MS = 10 * 60_000;
 const RUN_MAX_OUTPUT = 2 * 1024 * 1024;
-// C's stdout is fully buffered into a pipe, so "Enter a number: " would only
-// show after the program ended. Appended (so line numbers in errors stay right):
+// C stdout is fully buffered into a pipe; disable buffering so prompts show. Appended so error line numbers stay right.
 const UNBUFFER_C = '\n#include <stdio.h>\n__attribute__((constructor)) static void devspaxe_unbuffered_stdout(void) { setvbuf(stdout, NULL, _IONBF, 0); }\n';
 
 app.post('/api/run', requireAuth, executeLimiter, async (req, res) => {
@@ -704,9 +667,8 @@ app.post('/api/run', requireAuth, executeLimiter, async (req, res) => {
       res.end();
       sandbox.removeJobDir(tmpDir).catch(() => {});
     };
-    // sandbox.kill, not child.kill: under SANDBOX_USER the child is sudo, which
-    // this process may not signal. If the program still hasn't gone after the
-    // grace period, stop waiting for it so the run can't hang forever.
+// sandbox.kill, not child.kill: under SANDBOX_USER the child is sudo, which this process cannot signal.
+// If it still has not exited after the grace period, stop waiting.
     const stop = (why) => {
       if (why) send({ type: 'err', data: `\n(${why})\n` });
       sandbox.kill(child);
@@ -765,7 +727,7 @@ app.post('/api/run/:id/kill', requireAuth, (req, res) => {
   res.json({ ok: true });
 });
 
-// ─── Start ────────────────────────────────────────────────────────────────────
+// Start
 app.listen(PORT, () => {
   console.log(`DEVSPAXE server running on port ${PORT}`);
   console.log(`CORS allowed origins: ${ALLOWED_ORIGINS.join(', ')}`);
@@ -777,8 +739,7 @@ app.listen(PORT, () => {
     console.warn('[WARN] SANDBOX_USER is not set: submitted code runs as this server\'s own OS user (env scrubbed, own working dir, but it can read any file this user can). Fine for local dev; the Docker image sets it.');
     return;
   }
-  // Prove the sudo rule works now rather than on the first student's run.
-  // Executions fail closed either way; this just makes a misconfiguration loud.
+// Fail loudly at startup if the sudo rule is broken.
   sandbox.run('id', ['-un'], { cwd: os.tmpdir(), timeoutMs: 10_000 }).then((r) => {
     if (r.exitCode === 0 && r.output.trim() === sandbox.user) console.log(`Sandbox: submissions run as OS user '${sandbox.user}'`);
     else console.error(`[ERROR] Sandbox self-check FAILED — every execution will fail until fixed: ${(r.error || r.output).trim()}`);

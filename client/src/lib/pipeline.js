@@ -1,10 +1,6 @@
 import { parseDocument, LineCounter } from 'yaml';
 
-// GitHub Actions–style pipelines for the pipeline block: read the YAML,
-// check it the way GitHub would (and explain what's wrong in plain words),
-// work out which jobs run in which order, and evaluate `if:` / `${{ }}`
-// expressions. Used by both the simulated run and the real one
-// (pipelineRun.js).
+// GitHub Actions-style pipelines: parse the YAML, check it in plain words, order the jobs, and evaluate `if:` / `${{ }}`. Used by the simulated and real runs.
 
 const KNOWN_EVENTS = new Set(['push', 'pull_request', 'pull_request_target', 'workflow_dispatch', 'schedule', 'release', 'workflow_call', 'workflow_run', 'merge_group', 'issues', 'issue_comment', 'create', 'delete', 'deployment', 'page_build', 'repository_dispatch', 'registry_package', 'status', 'watch', 'fork', 'check_run', 'check_suite', 'discussion', 'label', 'milestone', 'project']);
 const JOB_KEYS = new Set(['name', 'needs', 'runs-on', 'steps', 'if', 'env', 'strategy', 'services', 'container', 'outputs', 'permissions', 'timeout-minutes', 'continue-on-error', 'environment', 'concurrency', 'defaults', 'uses', 'with', 'secrets']);
@@ -44,9 +40,7 @@ export function expandMatrix(matrix) {
 export const comboLabel = (combo) => (combo ? Object.values(combo).join(', ') : '');
 
 /**
- * Small pieces are fine: a lone step, a list of steps, one job, or jobs
- * without `on:` get the minimum workflow around them, so even
- * `run: echo hello` can run and show its output.
+ * A lone step, list of steps, job or jobs (no `on:`) gets the minimum workflow wrapped around it so it can run.
  * → { text (what to analyse), offset (lines added above yours), kind: null | 'step' | 'steps' | 'job' | 'jobs', wrapper (the added lines) }
  */
 export function wrapPipelineSnippet(text) {
@@ -190,7 +184,7 @@ export function analyzePipeline(text, { snippet = false } = {}) {
   return { problems, workflow: wf, jobs, levels };
 }
 
-// ── expressions: ${{ github.ref == 'refs/heads/main' && success() }} ──
+// Expressions: ${{ github.ref == 'refs/heads/main' && success() }}
 
 function tokenize(src) {
   const out = [];
@@ -286,7 +280,7 @@ export const interpolate = (s, ctx) => String(s ?? '').replace(/\$\{\{([\s\S]*?)
   return v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
 });
 
-// ── triggers ──
+// Triggers
 
 const glob = (pattern, value) => new RegExp(`^${String(pattern).replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*/g, '§§').replace(/\*/g, '[^/]*').replace(/§§/g, '.*')}$`).test(value);
 

@@ -7,14 +7,8 @@ import { makeBlockActions, blockMenuItems } from './blockActions';
 import { useContextMenu, inTextField } from '../contextMenuUtils';
 
 /**
- * One shared NodeView body for every embed type. The Tiptap node only
- * stores {blockId}; the row itself lives in the block store and this view
- * subscribes to exactly that row.
- *
- * Deleting an embed only removes the node — never the row. That's what
- * makes Cmd+Z after a delete bring the block back intact instead of
- * pointing at a row that no longer exists. Unreferenced rows are cleaned
- * up later by TiptapNoteBody's garbage collection pass.
+ * One shared NodeView body for every embed type: the node stores only {blockId} and this view subscribes to that row.
+ * Deleting an embed removes only the node, never the row, so undo restores it; unreferenced rows are garbage-collected later.
  */
 export default function EmbedView({ node, extension, deleteNode, selected, editor, getPos, updateAttributes }) {
   const { store, readOnly, missingIds, onUpdateBlock } = useContext(EmbedContext);
@@ -26,11 +20,7 @@ export default function EmbedView({ node, extension, deleteNode, selected, edito
   const menu = useContextMenu();
   const blockActions = readOnly ? null : makeBlockActions({ editor, getPos, node, deleteNode, updateAttributes, label, resizable });
 
-  // ── resizing ──
-  // Drag the right edge for width, the bottom edge for height, the corner
-  // for both. While dragging only local state changes; letting go saves it
-  // to the note in one step (so one Cmd+Z undoes it). Double-click an edge
-  // to reset it.
+  // Drag the right edge for width, the bottom for height, the corner for both; saved once on release (one undo). Double-click an edge to reset.
   const [live, setLive] = useState(null); // { width, height } mid-drag
   const width = live?.width !== undefined ? live.width : node.attrs.width;
   const height = live?.height !== undefined ? live.height : node.attrs.height;
@@ -101,11 +91,7 @@ export default function EmbedView({ node, extension, deleteNode, selected, edito
     menu.open(e, blockMenuItems(blockActions).slice(1));
   };
 
-  // ProseMirror marks every draggable node's wrapper `draggable=true`, so
-  // pressing and dragging anywhere inside a block — the drawing canvas, a
-  // graph node, a text selection in an input — started a native drag of the
-  // WHOLE block (and cancelled the pointer gesture). Only the grip handle
-  // may start a block drag.
+  // ProseMirror marks draggable wrappers draggable=true, which makes a drag anywhere in a block drag the whole block. Only the grip handle may start one.
   useEffect(() => {
     // The draggable element is Tiptap's outer renderer node (the wrapper's
     // parent), not the NodeViewWrapper itself.

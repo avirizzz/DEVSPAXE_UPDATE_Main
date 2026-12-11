@@ -1,7 +1,4 @@
-// The execution API, with Supabase sign-in stubbed: compile-only checks,
-// C, program arguments, and interactive runs (POST /api/run) that read
-// input while they run. Parts needing a compiler or a JDK are skipped when
-// this machine doesn't have one (toolchain.js decides, as the server does).
+// The execution API with Supabase sign-in stubbed. Tests needing a compiler or JDK are skipped when absent.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');

@@ -9,9 +9,7 @@ function cn(...inputs) {
   return twMerge(clsx(inputs));
 }
 
-// ---------------------------------------------------------
 // Shared Animation Components
-// ---------------------------------------------------------
 function WordsPullUp({ text, className, showAsterisk }) {
   const ref = useRef(null);
   const isInView = useInView(ref, { once: true, margin: '-100px' });
@@ -73,9 +71,7 @@ function AnimatedLetter({ children, progress, range }) {
   return <motion.span style={{ opacity }}>{children}</motion.span>;
 }
 
-// ---------------------------------------------------------
 // Main Landing Page Component
-// ---------------------------------------------------------
 export default function Landing() {
   const aboutRef = useRef(null);
   const { scrollYProgress } = useScroll({

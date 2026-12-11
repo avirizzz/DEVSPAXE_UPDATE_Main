@@ -31,15 +31,7 @@ function RailBtn({ onClick, active, title, icon: Icon, label, showLabel }) {
   );
 }
 
-/**
- * Always-on quick-access rail — distinct from FormatToolbar's BubbleMenu
- * (which only appears on text selection). Fixed to the right edge so it's
- * reachable from anywhere in the note without hunting for it. Collapsed
- * by default to the handful of most-used actions (bold/italic/inline
- * code + the two most common inserts); click the chevron to expand into
- * the full set — every FORMAT_ACTIONS entry plus every insertable block
- * type, each with a visible label once there's room for one.
- */
+/** Always-on right-edge rail: a few common actions when collapsed; every FORMAT_ACTIONS entry and insertable block, with labels, when expanded. */
 export default function EditorToolbar({ editor, commands = [] }) {
   const [expanded, setExpanded] = useState(false);
   const sizeInputRef = useRef(null);
@@ -53,10 +45,7 @@ export default function EditorToolbar({ editor, commands = [] }) {
   const typingMenu = useContextMenu();
   const openTyping = (e) => typingMenu.open(e, typingMenuItems(typing));
   const focusSizeRef = useRef(false);
-  // editor.isActive(...)/doc content can change without this component's
-  // own props changing (BubbleMenu/EditorContent re-render on Tiptap's own
-  // schedule; a plain sibling component doesn't) — re-render on every
-  // transaction so active-state highlighting (bold/heading/etc) stays correct.
+  // Re-render on every transaction so active-state highlighting stays correct (siblings of EditorContent otherwise do not update).
   const [, forceUpdate] = useState(0);
   useEffect(() => {
     if (!editor) return;
@@ -138,8 +127,7 @@ export default function EditorToolbar({ editor, commands = [] }) {
         );
       })}
 
-      {/* Alignment: all four side by side when expanded; collapsed, one
-          button showing the current alignment that steps to the next. */}
+      {/* Alignment: all four when expanded; one stepping button when collapsed. */}
       {expanded ? (
         <div className="mt-1 flex items-center justify-between gap-0.5" role="group" aria-label="Text alignment">
           {ALIGN_ACTIONS.map((a) => {

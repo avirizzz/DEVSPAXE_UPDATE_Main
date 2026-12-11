@@ -1,6 +1,4 @@
-// Tutor HTTP API: the router on a tiny app with fake auth and a fake Groq
-// fetch, plus the real index.js wiring (auth first, 32kb limit, limiter
-// shape). No network: every Groq call is answered by the fakes below.
+// Tutor HTTP API with fake auth and Groq fetch, plus the real index.js wiring. No network.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
@@ -13,7 +11,7 @@ const models = require('../tutor/models.json');
 
 const KEY = 'gsk_TEST_SECRET_KEY_do_not_leak_456';
 
-// Capture console output for the whole file so we can assert the key never appears.
+// Capture console output so we can assert the key never appears
 const logged = [];
 for (const m of ['log', 'warn', 'error', 'info']) {
   const orig = console[m];
@@ -302,7 +300,7 @@ test('budget: max-size input is trimmed to ~10k chars and code is windowed aroun
   assert.equal(trimCode('x'.repeat(50), 10, null).length, 10);
 });
 
-// ─── Real index.js wiring ─────────────────────────────────────────────────────
+// Real index.js wiring
 let child;
 let API;
 before(async () => {

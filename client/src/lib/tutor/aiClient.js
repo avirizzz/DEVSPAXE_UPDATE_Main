@@ -1,11 +1,5 @@
-// The tutor's line to the server's AI endpoints (/api/tutor, /api/tutor/status).
-// Every call needs the signed-in user's bearer token. Nothing here throws:
-// failures come back as { ok: false, code }, so the controller has one shape
-// to handle.
-//
-// Node-importable on purpose: ../supabase reads Vite's import.meta.env when it
-// loads, so it is only imported (lazily) by the default token provider, and
-// tests pass `getToken` instead.
+// Client for the server's tutor AI endpoints. Never throws: failures come back as { ok: false, code }.
+// ../supabase is imported lazily because it reads import.meta.env, which Node tests lack; tests pass `getToken` instead.
 
 const DEFAULT_API_URL = 'http://localhost:5001/api';
 function apiUrl() {
@@ -20,8 +14,7 @@ export const REPLY_TIMEOUT_MS = 45_000;
 export const ROUTE_TIMEOUT_MS = 8_000;
 const DEFAULT_RETRY_SEC = 30;
 
-// The server's limits (server/ validates the same; clipping here keeps a long
-// note or block from turning into a 400/413).
+// The server's limits; clipping here avoids a 400/413.
 const LIMITS = Object.freeze({
   problemId: 80, message: 2000, historyItems: 4, historyText: 1200, routeMessage: 500,
   code: 12000, error: 2000, failingTest: 2000, output: 2000, noteExcerpt: 2500, selection: 6000, selectionLabel: 80,
@@ -30,7 +23,6 @@ const LIMITS = Object.freeze({
 const KINDS = ['hint', 'followup', 'debug', 'design', 'review', 'solution', 'explain'];
 const MODES = ['tutor', 'examiner', 'reviewer'];
 
-// ── the session token ──
 
 async function supabaseToken() {
   const { supabase } = await import('../supabase');
@@ -50,12 +42,11 @@ async function tokenFrom(getToken) {
   }
 }
 
-// ── request plumbing ──
 
 const clip = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
-// A signal that aborts on the caller's signal or after `ms`, and the reason it did.
+// A signal that aborts on the caller's signal or after `ms`, and the reason.
 function deadline(outer, ms) {
   const ctl = new AbortController();
   const why = { reason: null };
@@ -77,9 +68,7 @@ function retryAfter(body, res) {
   return DEFAULT_RETRY_SEC;
 }
 
-/**
- * One authenticated JSON call. → { ok: true, status, body } | { ok: false, code, status?, retryAfterSec?, error? }
- */
+/** One authenticated JSON call. → { ok: true, status, body } | { ok: false, code, status?, retryAfterSec?, error? } */
 async function call(method, path, payload, { fetchImpl, signal, getToken, timeoutMs }) {
   const token = await tokenFrom(getToken);
   if (!token) return { ok: false, code: 'unauthenticated', error: 'not signed in' };
@@ -114,12 +103,11 @@ async function call(method, path, payload, { fetchImpl, signal, getToken, timeou
   return out;
 }
 
-// ── /tutor/status ──
 
-let statusCache = null; // { at, value } — only answers the server gave are kept
+let statusCache = null; // { at, value }, only answers the server gave
 let statusInFlight = null;
 
-/** Is the AI there? → { connected } (cached 60s), or { connected: false, error } when it couldn't be asked. */
+/** Is the AI there? → { connected } (cached 60s), or { connected: false, error }. */
 export async function getStatus({ fetchImpl, force = false, getToken, now = Date.now } = {}) {
   const t = now();
   if (!force && statusCache && t - statusCache.at < STATUS_TTL_MS) return statusCache.value;
@@ -134,10 +122,9 @@ export async function getStatus({ fetchImpl, force = false, getToken, now = Date
   statusInFlight = p;
   try { return await p; } finally { if (statusInFlight === p) statusInFlight = null; }
 }
-/** Forget the cached status (the server said it isn't connected after all). */
+/** Forget the cached status. */
 export function invalidateStatus() { statusCache = null; }
 
-// ── /tutor, task 'reply' ──
 
 function cleanContext(c) {
   if (!isObj(c)) return {};
@@ -160,10 +147,7 @@ function cleanContext(c) {
   return out;
 }
 
-/**
- * The reply body as the server accepts it: fields clipped to its limits,
- * history trimmed to the last 4 turns, and level 6 only with kind 'solution'.
- */
+/** The reply body as the server accepts it: fields clipped, history cut to the last 4 turns, level 6 only for kind 'solution'. */
 export function clampReplyBody(body) {
   const b = isObj(body) ? body : {};
   const kind = KINDS.includes(b.kind) ? b.kind : 'followup';
@@ -216,7 +200,6 @@ export async function askTutor(body, { fetchImpl, signal, getToken, timeoutMs = 
   }
 }
 
-// ── /tutor, task 'route' ──
 
 /** Ask the model which kind of help a message wants. → { ok: true, mode, kind, confidence } | { ok: false, code, ... } */
 export async function routeAI(text, { hasError, hasFailing } = {}, { fetchImpl, signal, getToken, timeoutMs = ROUTE_TIMEOUT_MS } = {}) {
@@ -236,12 +219,7 @@ export async function routeAI(text, { hasError, hasFailing } = {}, { fetchImpl, 
   }
 }
 
-// ── /tutor, task 'agent' ──
-// Messages are the server's: { role: 'user' | 'assistant', content },
-// { role: 'assistant', content: '', tool_calls: [{ id, name, args }] } (exactly
-// one call, args exactly as the server sent them) and { role: 'tool',
-// tool_call_id, name, content }. Every call is followed by its result, and the
-// last message is the user's or a tool's.
+// Agent messages use the server's shapes. Every tool call is followed by its result, and the last message is the user's or a tool's.
 
 export const AGENT_LIMITS = Object.freeze({ messages: 12, content: 2000, argsJson: 1000, maxStep: 4 });
 const AGENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -262,11 +240,7 @@ function cleanAgentMessage(m) {
   return content.trim() ? { role: m.role, content } : null;
 }
 
-/**
- * The agent body as sent: { task: 'agent', step (0-4), messages, appContext, tutorContext? }.
- * Messages are cut to the last 12 without splitting a call from its result
- * (an unpaired call or result is dropped, and so is a trailing assistant text).
- */
+/** The agent body: { task: 'agent', step (0-4), messages, appContext, tutorContext? }. Messages are cut to the last 12 without splitting a call from its result. */
 export function clampAgentBody(body) {
   const b = isObj(body) ? body : {};
   const raw = Math.trunc(Number(b.step));

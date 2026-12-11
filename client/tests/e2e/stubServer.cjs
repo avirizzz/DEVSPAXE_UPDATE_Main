@@ -1,6 +1,4 @@
-// The real API server (server/index.js), started for browser tests with
-// Supabase sign-in stubbed out, so /api/execute and /api/run can be called
-// without an account. Never use this outside tests.
+// The real API server started for browser tests with Supabase sign-in stubbed. Tests only.
 const path = require('path');
 const Module = require('module');
 

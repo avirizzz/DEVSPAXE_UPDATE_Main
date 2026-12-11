@@ -1,9 +1,7 @@
 import { analyzePipeline } from '../pipeline';
 import { runPipelineForReal } from '../pipelineRun';
 
-// `act` — runs the GitHub Actions workflows in .github/workflows here, the
-// way the real `act` does on a laptop: each job in a fresh workspace with
-// your files checked out, `run:` steps executed for real (pipelineRun.js).
+// `act`: runs the workflows in .github/workflows, each job in a fresh workspace with `run:` steps executed for real (pipelineRun.js).
 
 const SKIP = new Set(['node_modules', '.git', '__pycache__', '.venv']);
 

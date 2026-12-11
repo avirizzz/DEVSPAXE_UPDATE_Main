@@ -3,16 +3,8 @@ import { makeSandboxShell } from './sandboxShell';
 import { getWebContainer } from './webcontainer';
 import { starterFor, concreteName } from './starterFiles';
 
-// Actually build and run a (small) Dockerfile in the browser: every
-// instruction is applied to a folder that plays the image's filesystem, RUN
-// lines really execute (and print), and CMD / ENTRYPOINT runs as the
-// container — so even a two-line Dockerfile shows its output.
-//
-// It isn't Docker: there's no Linux kernel, so system packages (apt, apk),
-// compilers and servers are skipped with a note. Shell commands, files, ENV,
-// WORKDIR, USER, node, npm and python3 behave the way they would. Nothing is
-// allowed to fail just because something is missing: a file you COPY but
-// haven't added yet gets a starter version (and appears on the Files tab).
+// Builds and runs a small Dockerfile in the browser against a folder standing in for the image filesystem.
+// No Linux kernel: system packages, compilers and servers are skipped with a note. Missing COPY sources get a starter file.
 
 // What the base image would run if there's no CMD
 const DEFAULT_CMD = [

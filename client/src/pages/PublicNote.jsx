@@ -4,14 +4,7 @@ import { Loader2, AlertCircle } from 'lucide-react';
 import * as api from '../lib/api';
 import TiptapNoteBody from '../components/editor/TiptapNoteBody';
 
-/**
- * Public, read-only view of a shared note. Renders the same continuous
- * document as the editor (prose + embeds) in read-only mode — the old
- * flat block list this page used to render from `blocks` no longer
- * reflects the note's content now that prose lives in `notes.doc`.
- * Viewers can still run code and step through diagrams; nothing they do
- * is saved.
- */
+/** Public, read-only view of a shared note: the editor's document with embeds. Viewers can run code and step diagrams, but nothing is saved. */
 export default function PublicNote() {
   const { noteId } = useParams();
   const [note, setNote] = useState(null);

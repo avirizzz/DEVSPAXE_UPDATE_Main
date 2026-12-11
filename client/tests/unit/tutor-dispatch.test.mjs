@@ -1,7 +1,4 @@
-// Which typed messages cost an AI call (controller.js handleUserText): small
-// talk is answered here, the agent takes only app requests on a note and all
-// but knowledge questions on the home page, and a sure error/test route runs
-// whichever of the two is there. The AI is faked; nothing touches the network.
+// Which typed messages cost an AI call (controller.js handleUserText). The AI is faked, no network.
 import { test, describe, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import {

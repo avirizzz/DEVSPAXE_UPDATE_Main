@@ -1,20 +1,8 @@
 /**
- * Starter code for a Daily Challenge DSA problem, in every language the code
- * block can run: Python, JavaScript, C++ and Java.
- *
- * Each parameter gets one type, inferred across all of the problem's tests, so
- * the starters have real signatures (`int solve(vector<int>& nums, int target)`).
- *
- * The starter is only what the student edits: a comment or two and the solve()
- * stub. Everything that makes it a program (includes, TreeNode, the JSON
- * parser, main) is the hidden harness, { before, after }, which the code block
- * wraps around the student's text when it runs (see runnableCode). `before`
- * never adds a line, so compiler and runtime errors point at the student's
- * own line numbers: it is empty, or sits on the student's first line, or (C++)
- * ends with a #line directive.
- *
- * Types are strings: a base (`int`, `long`, `double`, `bool`, `string`, `int?`,
- * `tree`, `graph`, `json`) plus one `[]` per list level: `int[][]`, `int?[]`.
+ * Starter code for Daily Challenge DSA problems in Python, JavaScript, C++ and Java.
+ * The starter is only what the student edits; the hidden harness { before, after } wraps it when run (see runnableCode).
+ * `before` never adds a line, so compiler and runtime errors keep the student's line numbers.
+ * Types are strings: a base (`int`, `long`, `double`, `bool`, `string`, `int?`, `tree`, `graph`, `json`) plus one `[]` per list level.
  */
 
 export const STARTER_LANGUAGES = ['python', 'javascript', 'cpp', 'java'];
@@ -24,7 +12,7 @@ export const STARTER_VERSION = 2;
 const INT_MAX = 2147483647;
 const NO_INPUT = 'No input. Press Run tests to check your solution.';
 
-// ── types ──
+// types
 
 const ty = (b, d = 0) => ({ b, d });
 const JSON_T = ty('json');
@@ -115,7 +103,7 @@ export function dsaSignature(item) {
   return { params, returns };
 }
 
-// ── identifiers ──
+// identifiers
 
 const words = (s) => new Set(s.split(' '));
 const KEYWORDS = {
@@ -145,7 +133,7 @@ function idents(params, lang) {
   });
 }
 
-// ── shared pieces ──
+// shared pieces
 
 /** Marks a runner. Text that already has one (a v1 starter the student edited) runs as it is. */
 export const RUNNER_MARK = '---- runner: do not edit ----';
@@ -161,7 +149,7 @@ function exampleText(value) {
 
 const headline = (item) => `${String(item.title || 'Daily challenge').replace(/\s+/g, ' ')}: write solve(), then press Run tests to check it.`;
 
-// ── Python ──
+// Python
 
 function pyHint(type) {
   const { b, d } = parseType(type);
@@ -181,8 +169,7 @@ function pyConvert(type, expr, depth = 0) {
   return `[${pyConvert(show(ty(b, d - 1)), x, depth + 1)} for ${x} in (${expr} or [])]`;
 }
 
-// Python's types live in a comment: the harness comes after the student's code
-// (nothing can share a line with `def`), so annotations would have no names to use.
+// Python's types live in a comment: the harness follows the student's code, so annotations can't name them.
 function pythonStarter(item) {
   const { params } = dsaSignature(item);
   const names = idents(params, 'python');
@@ -242,7 +229,7 @@ function pythonHarness(item) {
   return { before: '', after: lines.join('\n') };
 }
 
-// ── JavaScript ──
+// JavaScript
 
 function jsType(type) {
   const { b, d } = parseType(type);
@@ -308,7 +295,7 @@ function javascriptHarness(item) {
   return { before: tree ? JS_TREE : '', after: lines.join('\n') };
 }
 
-// ── C++ ──
+// C++
 
 const CPP_INCLUDES = ['algorithm', 'array', 'bitset', 'cassert', 'climits', 'cmath', 'cstdint', 'cstdio', 'cstdlib', 'cstring', 'deque', 'functional', 'iostream', 'iterator', 'limits', 'list', 'map', 'numeric', 'optional', 'queue', 'set', 'sstream', 'stack', 'stdexcept', 'string', 'tuple', 'type_traits', 'unordered_map', 'unordered_set', 'utility', 'vector'];
 
@@ -588,7 +575,7 @@ function cppHarness(item) {
   return { before, after: main.join('\n') };
 }
 
-// ── Java ──
+// Java
 
 function javaType(type) {
   const { b, d } = parseType(type);
@@ -816,7 +803,7 @@ function javaHarness(item) {
   return { before: JAVA_BEFORE, after };
 }
 
-// ── public ──
+// public
 
 const BUILDERS = { python: pythonStarter, javascript: javascriptStarter, cpp: cppStarter, java: javaStarter };
 const HARNESSES = { python: pythonHarness, javascript: javascriptHarness, cpp: cppHarness, java: javaHarness };

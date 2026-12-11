@@ -1,16 +1,11 @@
-// What you can type in when stamping a Freestyle template: any number of
-// elements, not just the sample's. Each spec says which fields the form
-// shows, how to prefill them from the type's sample data (`initial`), and
-// how to turn the typed text back into the data the drawing is built from
-// (`build`, which throws an Error with a readable message on bad input).
-//
-// Pure functions — no React.
+// What you can type in when stamping a Freestyle template. Each spec says which fields the form shows, how to prefill
+// them (`initial`) and how to turn the text back into data (`build`, which throws a readable Error on bad input). Pure functions.
 
 import { DIAGRAM_TEMPLATES, cloneData, INTERVAL_COLORS } from './templates.js';
 import { parseGraph } from '../../lib/simulator.js';
 import { simulateBstInsert, simulateUnionFind } from '../../lib/simulatorVariants.js';
 
-// ── parsing helpers ───────────────────────────────────────────────────────
+// parsing helpers
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 function list(raw, { max = 30, noun = 'value', allowGaps = false } = {}) {
@@ -116,7 +111,7 @@ const F = {
   bool: (key, label, hint) => ({ key, label, type: 'bool', hint }),
 };
 
-// ── specs ─────────────────────────────────────────────────────────────────
+// specs
 const blankOut = (v) => (String(v ?? '').trim() === '' ? '' : String(v).trim());
 
 // After you type straight onto the drawing, mirror it back into the form's
@@ -486,12 +481,7 @@ export function paramsToData(type, params) {
   return spec.build(params, cloneData(DIAGRAM_TEMPLATES[type].defaultData));
 }
 
-/**
- * After text on the drawing is edited, mirror it back into the template's
- * stored form values so "Edit data" shows (and keeps) what's drawn. `labels`
- * are the group's value labels in drawing order. Returns the new params, or
- * the old ones when this template can't be mirrored.
- */
+/** Mirror text edited on the drawing back into the template's stored form values; returns the new params, or the old ones if this template can't be mirrored. */
 export function syncParams(type, params, labels) {
   const spec = PARAM_SPECS[type];
   if (!spec?.syncSlots) return params;

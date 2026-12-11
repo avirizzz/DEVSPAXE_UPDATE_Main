@@ -6,10 +6,8 @@ import { makeCommands, commandNames } from './commands';
 import { containerShell } from './docker';
 import { interruptPython } from './python';
 
-// One terminal tab: a prompt, the shell behind it, and whatever program is
-// running. Keys go to the line editor while a prompt is open, straight to an
-// interactive program (node's REPL, npm init…) while one has the terminal,
-// and otherwise wait (or, for Ctrl+C, stop what's running).
+// One terminal tab: a prompt, the shell behind it, and the running program. Keys go to the line editor at a prompt,
+// to an interactive program when one has the terminal, and otherwise wait (Ctrl+C stops what's running).
 //
 // term: { write(s), flushed(), cursorX(), cols(), rows(), clear() }
 // hooks: { openEditor(path) → Promise, openFile(path), onExit(), onBusy(name|null), onCwd(path), onFsChange() }

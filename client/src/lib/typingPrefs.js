@@ -1,13 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-/**
- * Typing feedback preferences, kept per browser and shared live between the
- * editor rail, Settings and the pop-up keyboard:
- *   sound    — mechanical keyboard sounds while typing anywhere in the app
- *   keyboard — the small pop-up keyboard that mirrors your key presses
- *   volume   — 0.5 quiet · 1 normal · 1.7 loud
- *   pos      — where the pop-up keyboard was dragged to ({ right, bottom } px)
- */
+/** Typing feedback preferences (sound, keyboard, volume 0.5-1.7, pos { right, bottom } px), per browser and shared live. */
 const KEY = 'devspaxe_typing_prefs';
 const DEFAULTS = { sound: true, keyboard: false, volume: 1, pos: null };
 const listeners = new Set();

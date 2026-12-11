@@ -1,5 +1,4 @@
-// The tutor's three modes and its slash commands. Pure data plus one parser:
-// no DOM, no React, safe to import in Node.
+// The tutor's three modes and slash commands. Pure.
 
 export const MODES = Object.freeze(['tutor', 'examiner', 'reviewer']);
 
@@ -30,13 +29,7 @@ export const COMMANDS = Object.freeze({
   '/due': Object.freeze({ intent: 'due' }),
 });
 
-/**
- * parseCommand(text) → { command, rest } | null
- * The command must be the first token (leading whitespace is fine) and is
- * matched case-insensitively; `command` comes back lower-cased with its slash.
- * `rest` is what follows, trimmed. Unknown commands ("/foo", "/quizzes",
- * "/quiz!", "/constructor") give null.
- */
+/** parseCommand(text) → { command, rest } | null. The command must be the first token, matched case-insensitively and returned lower-cased with its slash; unknown commands give null. */
 export function parseCommand(text) {
   if (typeof text !== 'string') return null;
   const m = /^\s*(\/[a-z]+)(?=\s|$)/i.exec(text);

@@ -14,12 +14,8 @@ import * as sim from '../../lib/simulator';
 import * as simV from '../../lib/simulatorVariants';
 
 /**
- * Diagram type → renderer + optional simulation.
- *
- * simulate.fields describe the small form shown in the diagram's Simulate
- * panel; `options`/`default` may be functions of the current data (e.g. a
- * graph's start node is chosen from its own nodes). simulate.run returns
- * the step list, or throws an Error whose message is shown to the user.
+ * Diagram type → renderer + optional simulation. `simulate.fields` describe the Simulate form (`options`/`default` may be
+ * functions of the data); `simulate.run` returns the steps or throws an Error whose message is shown to the user.
  */
 // One simulation panel shared by every graph variant; which algorithms are
 // offered depends on whether the graph is directed.

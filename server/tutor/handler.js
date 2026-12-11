@@ -1,13 +1,6 @@
 // HTTP surface of the tutor: GET /status and POST / (task 'reply' | 'route' | 'agent').
-//
-// Mounted behind requireAuth (see index.js); this module trusts req.user to
-// exist and never authenticates by itself. It owns its own 32kb JSON parser,
-// so it must be mounted BEFORE the app's global body parser.
-//
-// Secret handling: the Groq key is read from `env` per request and only ever
-// handed to groq.chat(). Responses carry fixed error codes, never upstream
-// messages; the single log line per request carries task, status, model and
-// latency only — never bodies, code, notes, headers or env.
+// Mounted behind requireAuth and before the global body parser (it has its own 32kb JSON parser).
+// The Groq key goes only to groq.chat(); responses carry fixed error codes, and the per-request log line has no bodies, code, notes or env.
 const express = require('express');
 const groq = require('./groq');
 const { guardReply } = require('./guard');
@@ -17,15 +10,14 @@ const agent = require('./agent');
 
 const MODES = ['tutor', 'examiner', 'reviewer'];
 const KINDS = ['hint', 'followup', 'debug', 'design', 'review', 'solution', 'explain'];
-// The router may never pick 'solution' (route.md doesn't offer it): only an
-// explicit student request unlocks level 6.
+// The router never picks 'solution'; only an explicit student request unlocks level 6.
 const ROUTE_KINDS = ['hint', 'followup', 'debug', 'design', 'review'];
 
 const MAX_TOKENS_REPLY = 600;
 const MAX_TOKENS_ROUTE = 120;
 const GUARD_TIMEOUT_MS = 8000;
 const DEFAULT_RETRY_AFTER_SEC = 60;
-// ~2,500 input tokens for everything the student sends (message, context, history).
+// ~2,500 input tokens for everything the student sends
 const INPUT_BUDGET_CHARS = 10000;
 const CODE_WINDOW_LINES = 40;
 const STRICT_LINE = 'Your previous reply gave away code or a copyable solution. Reply again with no code at all.';
@@ -106,7 +98,7 @@ function validateRoute(body) {
   return { message, hasError: body.hasError, hasFailing: body.hasFailing };
 }
 
-// ─── Trimming ──────────────────────────────────────────────────────────────────
+// Trimming
 
 // Cut `text` to `max` chars keeping position `center` in view.
 function sliceAround(text, center, max) {
@@ -203,7 +195,7 @@ function buildPrompt({ mode, kind, level, problemId, message, history, context: 
   return { system, rest: [...turns, { role: 'user', content: user }] };
 }
 
-// ─── Router ────────────────────────────────────────────────────────────────────
+// Router
 
 function createTutorRouter({ fetchImpl = fetch, env = process.env, now = Date.now, limiters = [] } = {}) {
   const router = express.Router();
@@ -263,7 +255,7 @@ function createTutorRouter({ fetchImpl = fetch, env = process.env, now = Date.no
     }
   });
 
-  // Body-parser failures for the route above (express.json errors carry `type`).
+// express.json errors carry `type`
   router.use((err, req, res, next) => {
     if (res.headersSent) return next(err);
     if (err?.type === 'entity.too.large') return fail(res, 413, 'too_large');
@@ -294,10 +286,8 @@ async function handleReply(res, input, { apiKey, fetchImpl }) {
 
   if (input.level < 6) {
     let retried = null;
-    // The rules (ruleCheck), regenerate and strip always run below level 6.
-    // The guard model, which catches what the rules miss in a reply about a
-    // problem, is asked only when the request carries code to give away: with
-    // no code, error, failing test or selection there is no solution to leak.
+// ruleCheck, regenerate and strip always run below level 6. The guard model runs only when
+// there is code to give away (code, error, failing test or selection).
     const c = input.context;
     const aboutCode = !!(c.code || c.error || c.failingTest || c.selection);
     const chatFn = aboutCode
@@ -308,7 +298,7 @@ async function handleReply(res, input, { apiKey, fetchImpl }) {
       latest = retried;
       return retried.text;
     };
-    // explaining their own selection may quote it back; the code block they are on counts as theirs too
+// quoting their own selection or current code block is fine
     const ownCode = input.kind === 'explain' ? [input.context.selection, input.context.code].filter(Boolean).join('\n') : undefined;
     const out = await guardReply({ text: first.text, level: input.level, chatFn, regenerate, ownCode });
     text = out.text;

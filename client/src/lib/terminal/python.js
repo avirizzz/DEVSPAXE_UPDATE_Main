@@ -1,7 +1,5 @@
-// The terminal's Python, page side (see python.worker.js). One worker for all
-// terminal tabs, one job at a time. input() works when the page is
-// cross-origin isolated (SharedArrayBuffer); Ctrl+C raises KeyboardInterrupt,
-// and a second Ctrl+C throws the interpreter away if it won't stop.
+// The terminal's Python, page side (see python.worker.js): one worker for all tabs, one job at a time.
+// input() needs cross-origin isolation (SharedArrayBuffer). Ctrl+C raises KeyboardInterrupt; a second one restarts the interpreter.
 
 let worker = null;
 let ctl = null; // Int32Array [state, length] on the shared stdin buffer

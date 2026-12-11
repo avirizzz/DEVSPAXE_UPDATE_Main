@@ -19,7 +19,6 @@ function App() {
   const [bgColor, setBgColor] = useState(localStorage.getItem('app_bg_color') || '#080808');
 
   useEffect(() => {
-    // Load initial accent color
     const savedThemeId = localStorage.getItem('app_theme');
     const customColorHex = localStorage.getItem('app_custom_color');
     const customSecondaryHex = localStorage.getItem('app_custom_secondary');

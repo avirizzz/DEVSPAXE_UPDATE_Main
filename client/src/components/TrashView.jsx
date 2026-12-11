@@ -10,10 +10,7 @@ function daysLeft(iso) {
   return Math.max(0, left);
 }
 
-/**
- * Notes and notebooks moved to the trash. Restore puts them back where they
- * were; "Delete forever" (or 30 days here) removes them for good.
- */
+/** Trashed notes and notebooks: restore, or delete forever (also automatic after 30 days). */
 export default function TrashView({ onRestored }) {
   const { confirmAsync } = useDialog();
   const [state, setState] = useState({ loading: true, enabled: true, notebooks: [], notes: [], error: '' });

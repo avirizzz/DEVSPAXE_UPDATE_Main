@@ -4,13 +4,8 @@ import { Upload, Loader2, AlignLeft, AlignCenter, AlignRight } from 'lucide-reac
 
 const SIGNED_URL_TTL_SECONDS = 60 * 60; // 1 hour; re-signed on every mount/path change
 
-// The note-images bucket is private (see supabase/schema_fixes.sql) —
-// access follows the note's own privacy/collaborator rules rather than
-// every uploaded image being world-readable via a public CDN URL
-// regardless of whether the note itself is private. A note uploaded
-// before this fix stored a full public-bucket URL in content.url; this
-// recovers the underlying path from that legacy URL so existing images
-// don't just start 403ing once the bucket access model changes.
+// Legacy notes stored a full public-bucket URL in content.url; recover the storage path from it so existing
+// images keep working now that the bucket is private.
 function extractLegacyPath(publicUrl) {
   if (!publicUrl) return null;
   const marker = '/object/public/note-images/';
@@ -34,18 +29,14 @@ export default function ImageBlock({ block, onUpdate, readOnly = false }) {
   const [signed, setSigned] = useState({ path: null, url: '' });
   const displayUrl = storedPath && signed.path === storedPath ? signed.url : '';
   const [dragOver, setDragOver] = useState(false);
-  // Bumped to force a fresh signed URL: on a timer before the current one
-  // expires, and once on a load error (an image left open past the TTL
-  // used to simply break).
+  // Bumped to force a fresh signed URL: on a timer before expiry, and once on a load error.
   const [signNonce, setSignNonce] = useState(0);
   const loadRetriesRef = useRef(0);
   const fileInputRef = useRef(null);
   const replaceInputRef = useRef(null);
 
-  // Resolve a short-lived signed URL for display. This also doubles as the
-  // access check: createSignedUrl only succeeds if the caller passes the
-  // bucket's RLS SELECT policy for this path (owner, collaborator, or a
-  // public note), same as any other read of this object would.
+  // Resolve a short-lived signed URL; this doubles as the access check (createSignedUrl only succeeds under the
+  // bucket's RLS SELECT policy).
   useEffect(() => {
     if (!storedPath) return;
     let cancelled = false;
@@ -88,10 +79,8 @@ export default function ImageBlock({ block, onUpdate, readOnly = false }) {
     try {
       const fileExt = file.name.split('.').pop();
       const fileName = `${Math.random().toString(36).substring(2, 15)}_${Date.now()}.${fileExt}`;
-      // Scoped under the note's id so storage RLS can tell which note an
-      // object belongs to (see can_view_note_image/can_edit_note_image in
-      // supabase/schema_fixes.sql) and so access tracks that note's own
-      // privacy/collaborator settings instead of being bucket-wide.
+      // Scoped under the note id so storage RLS can tell which note an object belongs to
+      // (see can_view_note_image/can_edit_note_image in supabase/schema_fixes.sql).
       const filePath = `${block.note_id}/${fileName}`;
 
       const { error: uploadError } = await supabase.storage
@@ -103,7 +92,7 @@ export default function ImageBlock({ block, onUpdate, readOnly = false }) {
       const previousPath = storedPath;
       loadRetriesRef.current = 0;
       onUpdate({ content: { ...content, path: filePath, url: undefined } });
-      // Replacing an image used to leave the old file in storage forever.
+      // Remove the replaced file from storage.
       if (previousPath && previousPath !== filePath && previousPath.startsWith(`${block.note_id}/`)) {
         supabase.storage.from('note-images').remove([previousPath]).catch(() => {});
       }

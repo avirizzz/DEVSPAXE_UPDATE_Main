@@ -8,15 +8,7 @@ import { btnOutline, btnPrimary } from './ui';
 import { LEVELS, MAX_HINT_LEVEL } from '../../lib/tutor/ladder';
 import useTypewriter from './useTypewriter';
 
-/**
- * The tutor's hands on the note: a pointer that glides to what the tutor is
- * talking about, a box around it, and a card with the hints.
- *
- * It draws whatever `state.overlay` says — { id, target, title, hints, level } —
- * and follows the target as the note scrolls. Nothing here takes the mouse
- * except the card. When the target is scrolled out of sight, all three hide and
- * come back when it returns.
- */
+/** The tutor's pointer, box and hint card for `state.overlay` ({ id, target, title, hints, level }). Follows the target as the note scrolls and hides when it is out of sight; only the card takes the mouse. */
 
 const Z = 'z-[45]'; // over the note and its toolbar (z-40); under dialogs (z-50) and the command palette (z-100)
 const MOVED = 0.5; // px: smaller moves than this are not worth a render

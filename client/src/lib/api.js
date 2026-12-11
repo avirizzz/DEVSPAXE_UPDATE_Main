@@ -1,13 +1,8 @@
 import { supabase } from './supabase';
 import { copyNote as copyNoteWith, noteFill } from './noteCopy';
 
-// =============================================
-// OPTIONAL FEATURES
-// Trash, pins, review schedule and study activity need section 13 of
-// RUN_THIS_IN_SUPABASE.sql. Until it has been run those columns don't
-// exist, so everything below checks once and quietly turns them off —
-// the rest of the app keeps working exactly as before.
-// =============================================
+// Trash, pins, review and study activity need section 13 of RUN_THIS_IN_SUPABASE.sql;
+// until it has run, these features are quietly turned off.
 const MISSING = new Set(['42703', '42P01', 'PGRST204', 'PGRST205', 'PGRST200']);
 let featuresPromise = null;
 export function getFeatures() {
@@ -26,9 +21,7 @@ export function getFeatures() {
 // Leave out trashed rows (when Trash exists).
 const live = async (query) => ((await getFeatures()).study ? query.is('deleted_at', null) : query);
 
-// =============================================
-// SUBJECTS
-// =============================================
+// Subjects
 export async function getSubjects() {
   const { data, error } = await supabase
     .from('subjects')
@@ -72,9 +65,7 @@ export async function deleteSubject(id) {
   if (error) throw error;
 }
 
-// =============================================
-// NOTEBOOKS
-// =============================================
+// Notebooks
 export async function getNotebooks() {
   const { data, error } = await live(supabase
     .from('notebooks')
@@ -149,9 +140,7 @@ export async function deleteNotebook(id) {
   if (error) throw error;
 }
 
-// =============================================
-// NOTES
-// =============================================
+// Notes
 export async function getNotes(notebookId) {
   const { data, error } = await live(supabase
     .from('notes')
@@ -162,11 +151,7 @@ export async function getNotes(notebookId) {
   return data;
 }
 
-// Fetch a single note's metadata by id alone, independent of whichever
-// notebook list happens to be loaded client-side. This is the authoritative
-// source NoteEditor uses for title/owner/privacy — it works correctly even
-// for a note opened via "Shared With Me", whose parent notebook may belong
-// to a different user and never appear in this user's own notebooks list.
+// Note metadata by id alone: works for a note opened via "Shared With Me", whose notebook may belong to another user.
 export async function getNoteMeta(noteId) {
   const { data, error } = await supabase
     .from('notes')
@@ -177,9 +162,6 @@ export async function getNoteMeta(noteId) {
   return data;
 }
 
-// Persists the continuous-document editor's Tiptap/ProseMirror JSON for a
-// note. `getNoteMeta`'s `select('*', ...)` already returns this column, so
-// there's no separate getter here.
 export async function updateNoteDoc(noteId, doc) {
   const { error } = await supabase
     .from('notes')
@@ -343,9 +325,7 @@ export const searchNotes = async (query) => {
     .sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at));
 };
 
-// =============================================
-// BLOCKS
-// =============================================
+// Blocks
 export async function getBlocks(noteId) {
   const { data, error } = await supabase
     .from('blocks')
@@ -356,18 +336,14 @@ export async function getBlocks(noteId) {
   return data;
 }
 
-// Single row by id — used when a pasted embed references a block that isn't
-// loaded for this note (copied from another note), so it can be cloned.
-// Returns null instead of throwing when the row doesn't exist or isn't
-// visible to this user.
+// A block by id, or null if missing or not visible to this user.
 export async function getBlock(id) {
   const { data, error } = await supabase.from('blocks').select('*').eq('id', id).maybeSingle();
   if (error) throw error;
   return data;
 }
 
-// Every note's continuous-document body, for features that need to read
-// across notes (the graph view's link extraction).
+// Every note body, for cross-note features (graph links).
 export async function getAllNoteDocs() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return [];
@@ -424,10 +400,7 @@ export async function deleteBlock(id) {
   if (error) throw error;
 }
 
-// Reorders every block in one atomic server-side transaction (see
-// supabase/schema_fixes.sql for the `reorder_blocks` function). A move that
-// fails partway no longer leaves order_index corrupted or costs one
-// round-trip per block.
+// One atomic server-side transaction (reorder_blocks in supabase/schema_fixes.sql).
 export async function reorderBlocks(noteId, blockIds) {
   const { error } = await supabase.rpc('reorder_blocks', {
     p_note_id: noteId,
@@ -436,9 +409,7 @@ export async function reorderBlocks(noteId, blockIds) {
   if (error) throw error;
 }
 
-// ==========================================
-// PUBLIC APIs (No Authentication Required)
-// ==========================================
+// Public APIs (no authentication required)
 
 export const getPublicNote = async (noteId) => {
   const { data, error } = await supabase
@@ -461,15 +432,8 @@ export const getPublicBlocks = async (noteId) => {
   return data;
 };
 
-// =============================================
-// COLLABORATORS
-// =============================================
-// Uses a security-definer RPC rather than selecting `note_collaborators`
-// joined with `profiles` directly: the `profiles` RLS policy only allows a
-// user to read their own row, so a direct join would silently return
-// `profiles: null` for every collaborator except the caller. The RPC checks
-// the caller is actually the owner or a collaborator on this note, then
-// returns the collaborator list with emails already attached.
+// Collaborators
+// Security-definer RPC: the profiles RLS policy only lets users read their own row, so a direct join returns null profiles.
 export async function getCollaborators(noteId) {
   const { data, error } = await supabase.rpc('get_note_collaborators', { p_note_id: noteId });
   if (error) {
@@ -480,16 +444,11 @@ export async function getCollaborators(noteId) {
 }
 
 export async function addCollaborator(noteId, email, role = 'viewer') {
-  // 1. Find user by exact email via a security-definer RPC. Previously this
-  // queried `profiles` directly with a RLS policy that let any signed-in
-  // user SELECT every row — i.e. dump every registered email address. The
-  // RPC only ever returns a single id for an exact match (same trade-off as
-  // "invite by email" on most SaaS products), never the table.
+  // Exact-email lookup via a security-definer RPC, so the profiles table is never readable in bulk.
   const { data: userId, error: lookupError } = await supabase.rpc('find_user_id_by_email', { p_email: email });
   if (lookupError) throw lookupError;
   if (!userId) throw new Error('User not found');
 
-  // 2. Insert into note_collaborators
   const { error } = await supabase
     .from('note_collaborators')
     .insert({ note_id: noteId, user_id: userId, role });
@@ -499,8 +458,7 @@ export async function addCollaborator(noteId, email, role = 'viewer') {
     throw error;
   }
 
-  // 3. Re-fetch via the RPC so we get the email back without needing a
-  // direct `profiles` read.
+  // Re-fetch via the RPC to get the email back.
   const collabs = await getCollaborators(noteId);
   return collabs.find(c => c.user_id === userId) || null;
 }
@@ -549,9 +507,7 @@ export async function getSharedNotes() {
   }));
 }
 
-// =============================================
-// ALL NOTES (light) — titles and dates for the navigator, palette, graph, home
-// =============================================
+// All notes (light): titles and dates
 export async function getAllNotesLite() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return [];
@@ -562,13 +518,7 @@ export async function getAllNotesLite() {
   return data || [];
 }
 
-// =============================================
-// TRASH
-// Moving to the trash only stamps deleted_at; nothing is lost until it's
-// deleted for good from the Trash screen (or 30 days pass there). A
-// notebook takes its notes with it, stamped with the same moment, so
-// restoring the notebook brings back exactly those notes.
-// =============================================
+// Trash: only stamps deleted_at. A notebook and its notes share one timestamp so restoring the notebook brings back exactly those notes.
 const now = () => new Date().toISOString();
 
 export async function trashNote(id) {
@@ -651,17 +601,13 @@ export async function purgeOldTrash(days = 30) {
   for (const n of notes.data || []) await deleteNoteForever(n.id).catch(() => {});
 }
 
-// =============================================
-// PINS
-// =============================================
+// Pins
 export async function setNotePinned(id, pinned) {
   const { error } = await supabase.from('notes').update({ pinned }).eq('id', id);
   if (error) throw error;
 }
 
-// =============================================
-// REVIEW SCHEDULE — spaced revisits of a note
-// =============================================
+// Review schedule
 export const REVIEW_INTERVALS = [1, 3, 7, 14, 30, 60]; // days until the next review, by step
 const daysFromNow = (d) => new Date(Date.now() + d * 86400000).toISOString();
 
@@ -684,9 +630,7 @@ export async function removeFromReview(id) {
   if (error) throw error;
 }
 
-// =============================================
-// STUDY ACTIVITY — edits per day, for the streak and activity chart
-// =============================================
+// Study activity
 const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 let lastBump = 0;
 /** Counts an editing session — at most once a minute, so typing doesn't spam it. */
@@ -706,11 +650,7 @@ export async function getStudyActivity(days = 126) {
   return data || [];
 }
 
-// =============================================
-// DAILY CHALLENGES — one DSA problem + one system-design MCQ a day.
-// Stored in `daily_challenges` (supabase/schema_fixes.sql); until that has been
-// run they're kept in this browser, like receipts.
-// =============================================
+// Daily challenges: stored in daily_challenges (supabase/schema_fixes.sql), else kept in this browser.
 const CHALLENGE_KEY = (uid) => `devspaxe_challenges:${uid}`;
 let challengeMode = null; // promise of 'db' | 'local'
 const challengeStore = () => {

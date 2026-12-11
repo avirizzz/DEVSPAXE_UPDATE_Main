@@ -1,14 +1,9 @@
-// Simulations for the data-structure variants: more graph algorithms, BST,
-// deque, circular queue, open-addressing hash table and union-find.
-// Same contract as simulator.js — pure functions returning snapshot lists
-// (each with a `caption`), throwing an Error with a readable message on
-// invalid input.
+// Simulations for the data-structure variants (graph algorithms, BST, deque, circular queue, hash table, union-find).
+// Same contract as simulator.js: pure functions returning snapshot lists, throwing a readable Error on bad input.
 
 import { parseGraph } from './simulator.js';
 
-// ============================================================================
 // GRAPH — topological sort, cycle detection, Prim, Kruskal
-// ============================================================================
 
 const graphBase = (data) => ({ nodes: data.nodes, edges: data.edges, directed: data.directed, positions: data.positions, view: data.view });
 const ekey = (e) => `${e.from}|${e.to}`;
@@ -22,7 +17,7 @@ export function simulateGraphAdvanced(data, { algorithm, start }) {
   const snaps = [];
   const push = (caption, state) => snaps.push({ ...base, visited: [], current: null, frontier: [], treeEdges: [], rejected: [], considering: null, dist: null, ...state, caption });
 
-  // ── topological sort (Kahn) ──
+  // topological sort (Kahn)
   if (algorithm === 'topo') {
     if (!edges.length) throw new Error('Add some directed edges first.');
     if (edges.some((e) => !e.directed)) throw new Error('Topological sort needs a directed graph — switch the graph to Directed, or write edges as A->B.');
@@ -55,7 +50,7 @@ export function simulateGraphAdvanced(data, { algorithm, start }) {
     return snaps;
   }
 
-  // ── cycle detection ──
+  // cycle detection
   if (algorithm === 'cycle') {
     const out = new Map(nodes.map((n) => [n, []]));
     edges.forEach((e) => {
@@ -100,7 +95,7 @@ export function simulateGraphAdvanced(data, { algorithm, start }) {
     return snaps;
   }
 
-  // ── minimum spanning tree ──
+  // minimum spanning tree
   if (algorithm === 'prim' || algorithm === 'kruskal') {
     if (edges.some((e) => e.directed)) throw new Error('Spanning trees need an undirected graph — switch the graph to Undirected.');
     if (!edges.length) throw new Error('Add some weighted edges first (e.g. A-B:4).');
@@ -160,9 +155,7 @@ export function simulateGraphAdvanced(data, { algorithm, start }) {
   throw new Error(`Unknown algorithm "${algorithm}".`);
 }
 
-// ============================================================================
 // BINARY SEARCH TREE (stored level-order: children of i are 2i+1, 2i+2)
-// ============================================================================
 
 const present = (v) => v !== '' && v != null;
 const BST_MAX_INDEX = 62; // depth 5
@@ -293,9 +286,7 @@ export function simulateBstDelete(data, { value }) {
   return snaps;
 }
 
-// ============================================================================
 // DEQUE
-// ============================================================================
 
 export function simulateDequeOps(data, { ops }) {
   let items = [...(data.items || [])];
@@ -338,9 +329,7 @@ export function simulateDequeOps(data, { ops }) {
   return snaps;
 }
 
-// ============================================================================
 // CIRCULAR QUEUE (ring buffer)
-// ============================================================================
 
 export function simulateCircularQueueOps(data, { ops }) {
   const cap = (data.slots || []).length;
@@ -379,9 +368,7 @@ export function simulateCircularQueueOps(data, { ops }) {
   return snaps;
 }
 
-// ============================================================================
 // HASH TABLE — open addressing
-// ============================================================================
 
 const hashOf = (key, size) => [...String(key)].reduce((s, ch) => s + ch.charCodeAt(0), 0) % size;
 const probeAt = (home, i, size, mode) => (mode === 'quadratic' ? (home + i * i) % size : (home + i) % size);
@@ -436,9 +423,7 @@ export function simulateHashProbe(data, { operation = 'insert', key, val }) {
   return snaps;
 }
 
-// ============================================================================
 // UNION-FIND (disjoint set union)
-// ============================================================================
 
 const ufState = (data) => {
   const n = (data.parent || []).length;

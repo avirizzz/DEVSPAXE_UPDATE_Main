@@ -1,9 +1,6 @@
 import { getWebContainer, webContainerUnavailableReason } from '../webcontainer';
 
-// The terminal's disk. With the browser's Node sandbox (WebContainer) it is a
-// folder there ("term" plays "/"), so node, npm and docker see the same files
-// as the shell. Without it (Safari, or a page that isn't cross-origin
-// isolated) it lives in memory and only the shell and Python can use it.
+// The terminal's disk: a folder in the WebContainer when available ("term" plays "/"), else in memory (shell and Python only).
 // /home/student is saved in this browser (IndexedDB) between visits.
 
 export const ROOT = 'term';
@@ -20,7 +17,7 @@ const dec = new TextDecoder();
 const clean = (p) => String(p).replace(/^\/+/, '').replace(/\/+$/, '') || '.';
 const parentOf = (p) => { const c = clean(p); const i = c.lastIndexOf('/'); return i < 0 ? '.' : c.slice(0, i); };
 
-// ── backends: paths are host paths ("term/home/student/x") ──
+// backends: paths are host paths ("term/home/student/x")
 
 function sandboxBackend(wc) {
   return {
@@ -73,7 +70,7 @@ function memoryBackend() {
   };
 }
 
-// ── saving /home/student in this browser ──
+// saving /home/student in this browser
 
 const DB = 'devspaxe-terminal';
 function idb() {
@@ -93,7 +90,7 @@ async function idbPut(key, value) {
   return new Promise((resolve) => { const t = db.transaction('files', 'readwrite'); t.objectStore('files').put(value, key); t.oncomplete = resolve; t.onerror = resolve; });
 }
 
-// A few files to try things on — not lessons, just something to run.
+// A few files to try things on.
 const EXAMPLES = {
   '.bashrc': '# Runs whenever a terminal starts. Your aliases and functions go here.\nalias la=\'ls -a\'\n\n# a function: mkcd new-folder  → makes it and goes in\nmkcd() { mkdir -p "$1" && cd "$1"; }\n',
   'examples/hello.py': 'name = input("What\'s your name? ")\nprint(f"Hello, {name}!")\nfor i in range(3):\n    print("loop", i)\n',

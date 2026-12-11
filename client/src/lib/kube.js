@@ -1,10 +1,6 @@
 import { parseAllDocuments, LineCounter } from 'yaml';
 
-// Kubernetes manifests for the Kubernetes block: check them the way the API
-// server (and a careful reviewer) would, see how the objects connect
-// (Ingress → Service → Pods ← Deployment, ConfigMaps feeding in), and run
-// them on a pretend cluster — scale, kill pods, roll out a new image, send
-// traffic — to watch what Kubernetes does about it.
+// Kubernetes manifests for the Kubernetes block: validation, how objects connect, and a pretend cluster to scale, kill pods, roll out and send traffic.
 
 const API_VERSION = {
   Pod: 'v1', Service: 'v1', ConfigMap: 'v1', Secret: 'v1', Namespace: 'v1', PersistentVolumeClaim: 'v1', ServiceAccount: 'v1',
@@ -24,9 +20,7 @@ function podTemplate(kind, spec) {
 }
 
 /**
- * A lone container (or a list of them, or a pod's spec) is fine: it gets the
- * minimum Pod around it, so `- name: hello / image: busybox / command: […]`
- * can run and show its logs.
+ * A lone container (or list, or pod spec) gets the minimum Pod wrapped around it so it can run.
  * → { text, offset, kind: null | 'container' | 'containers' | 'podspec', wrapper }
  */
 export function wrapKubeSnippet(text) {
@@ -178,7 +172,7 @@ export function analyzeManifests(text, { snippet = false } = {}) {
   return { problems, objects };
 }
 
-// ── a pretend cluster ────────────────────────────────────────────────────────
+// A pretend cluster
 
 const rand = (n = 5) => Array.from({ length: n }, () => 'bcdfghjklmnpqrstvwxz2456789'[Math.floor(Math.random() * 27)]).join('');
 // Pretend failures, so they can be tried: a tag containing "broken"/"crash" crash-loops,
@@ -268,9 +262,7 @@ export function tickCluster(cluster) {
     // gone after termination
     w.pods = w.pods.filter((p) => p.phase !== 'Terminating' || p.timer > 0);
     if (w.kind === 'Pod' || w.job) continue;
-    // rolling update (maxSurge 1, maxUnavailable 0): start one new pod at a
-    // time, and only retire an old pod once a new one is ready — so a broken
-    // new version stalls the rollout while the old pods keep serving.
+    // rolling update (maxSurge 1, maxUnavailable 0): a new pod starts, an old one retires only once it is ready
     const current = w.pods.filter((p) => p.rev === w.rev && p.phase !== 'Terminating');
     const old = w.pods.filter((p) => p.rev !== w.rev && p.phase !== 'Terminating');
     if (old.length) {
@@ -296,11 +288,7 @@ export function tickCluster(cluster) {
   return c;
 }
 
-/**
- * A container's command finished with `code`. What Kubernetes does next
- * depends on restartPolicy: Never → Completed/Error; OnFailure → restart only
- * on errors; Always (Deployments) → restart it, backing off — CrashLoopBackOff.
- */
+/** A container's command finished with `code`; restartPolicy decides: Never, OnFailure (errors only), Always (CrashLoopBackOff). */
 export function containerExited(cluster, name, podId, code) {
   const c = clone(cluster);
   const w = c.workloads[name];

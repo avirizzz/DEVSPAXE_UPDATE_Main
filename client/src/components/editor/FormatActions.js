@@ -1,11 +1,6 @@
 import { Type, Heading1, Heading2, Heading3, List, Bold, Italic, Underline as UnderlineIcon, Code, AlignLeft, AlignCenter, AlignRight, AlignJustify } from 'lucide-react';
 
-/**
- * Shared between FormatToolbar (the on-selection BubbleMenu) and
- * EditorToolbar (the always-on right-side rail) so both stay in sync —
- * one definition of what "format this text" means, two different places
- * to trigger it from.
- */
+/** Format actions shared by FormatToolbar (selection bubble) and EditorToolbar (right rail). */
 export const FORMAT_ACTIONS = [
   { id: 'paragraph', label: 'Paragraph', icon: Type, run: (e) => e.chain().focus().setParagraph().run(), isActive: (e) => e.isActive('paragraph') },
   { id: 'h1', label: 'Heading 1', icon: Heading1, run: (e) => e.chain().focus().toggleHeading({ level: 1 }).run(), isActive: (e) => e.isActive('heading', { level: 1 }) },

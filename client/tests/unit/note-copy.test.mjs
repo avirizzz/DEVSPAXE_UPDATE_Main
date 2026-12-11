@@ -1,6 +1,4 @@
-// Copying a note (lib/noteCopy.js): embeds cloned and remapped, images given
-// their own files, legacy notes copied row by row, and a failed copy rolled
-// back without ever deleting anything for good. The api is faked.
+// Copying a note (lib/noteCopy.js): embeds remapped, images copied, legacy rows, and rollback on failure. The api is faked.
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { copyNote, remapEmbeds, embedIds, imageCopyPath, noteFill } from '../../src/lib/noteCopy.js';

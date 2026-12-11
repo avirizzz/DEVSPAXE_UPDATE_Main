@@ -1,15 +1,7 @@
 /**
- * What the tutor writes into a note, in the note's own (persisted) format.
- *
- *  - A `tutorCallout` block: the tutor's reply, saved as Tiptap JSON so it
- *    round-trips through the normal autosave. Code is only kept when the
- *    reply is the full solution (level 6); below that it's replaced, so a
- *    hint can't leak the answer into the note.
- *  - The ledger: a doc-level attr `tutor` recording, per problem, the highest
- *    hint level reached and whether the full answer was needed.
- *
- * Pure — no DOM, no editor — so it runs in Node tests. Everything read from a
- * doc is treated as untrusted (old notes, other clients, hand-edited JSON).
+ * What the tutor writes into a note, in the note's persisted format: a `tutorCallout` block (Tiptap JSON) and a doc-level
+ * `tutor` ledger of the highest hint level per problem. Code is kept in a callout only at level 6, so hints cannot leak the answer.
+ * Pure. Anything read from a doc is untrusted (old notes, other clients, hand-edited JSON).
  */
 
 export const CALLOUT_MODES = ['tutor', 'examiner', 'reviewer'];
@@ -65,7 +57,7 @@ export function calloutLabel(attrs) {
   return parts.join(' · ');
 }
 
-// --- callout JSON ----------------------------------------------------------
+// callout JSON
 
 function paragraphJSON(text) {
   const lines = text.split('\n');
@@ -119,10 +111,7 @@ function segments(text) {
   return out;
 }
 
-/**
- * Tiptap JSON for one tutorCallout. Blank lines split paragraphs, single
- * newlines become hard breaks, ``` fences become code blocks only at level 6.
- */
+/** Tiptap JSON for one tutorCallout. Blank lines split paragraphs, newlines become hard breaks, ``` fences become code blocks only at level 6. */
 export function buildCalloutJSON({ text, mode, level, problemId, source, fullAnswer, model, now } = {}) {
   const attrs = normalizeCalloutAttrs({ mode, level, problemId, source, fullAnswer, model, createdAt: toIso(now) });
   const raw = String(text ?? '').replace(/\r\n?/g, '\n');
@@ -142,7 +131,7 @@ export function buildCalloutJSON({ text, mode, level, problemId, source, fullAns
   return { type: 'tutorCallout', attrs, content };
 }
 
-// --- ledger ----------------------------------------------------------------
+// ledger
 
 export const emptyLedger = () => ({ v: LEDGER_VERSION, problems: {} });
 
@@ -186,11 +175,7 @@ export function readLedger(docJSON) {
   return normalizeLedger(isObj(docJSON) && isObj(docJSON.attrs) ? docJSON.attrs.tutor : null);
 }
 
-/**
- * A new ledger with `problemId` updated: maxLevel only rises, fullAnswer
- * sticks once true, mode follows the latest call. Doesn't mutate `ledger`.
- * `patch` = { level | maxLevel, mode, fullAnswer }.
- */
+/** A new ledger with `problemId` updated: maxLevel only rises, fullAnswer sticks once true, mode follows the latest call. `patch` = { level | maxLevel, mode, fullAnswer }. */
 export function mergeLedger(ledger, problemId, patch = {}, now = new Date()) {
   const base = normalizeLedger(ledger);
   if (typeof problemId !== 'string' || problemId === '' || UNSAFE_KEYS.has(problemId)) return base;

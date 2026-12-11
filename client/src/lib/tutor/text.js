@@ -1,5 +1,4 @@
-// Title text helpers shared by the tools and the local intents (here, not in
-// intents.js, so tools.js can use them without an import cycle).
+// Title text helpers shared by tools.js and intents.js (kept apart to avoid an import cycle).
 
 /** Lower-cased, punctuation turned into spaces, spaces collapsed. */
 export const norm = (s) => String(s ?? '').toLowerCase().replace(/[’']/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -42,11 +41,7 @@ function typoMatches(items, want) {
   return out;
 }
 
-/**
- * The items whose title best matches `query`: all exact matches, else
- * startsWith, else contains, else the closest within a typo (one edit, two for
- * titles of 8+ characters). Queries under 3 characters need an exact match.
- */
+/** The items whose title best matches `query`: exact, else startsWith, else contains, else the closest within a typo. Queries under 3 characters need an exact match. */
 export function matchTitle(items, query) {
   const want = strip(query);
   if (!want) return [];

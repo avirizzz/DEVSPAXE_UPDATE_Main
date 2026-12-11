@@ -1,13 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Play, Pause, SkipBack, SkipForward, X } from 'lucide-react';
 
-/**
- * Plays back a trace[] (one entry per executed line: {line, func, depth,
- * locals}) against the student's own source — watch your own variables
- * move, not a canned algorithm. Mirrors DiagramBlock's playback pattern
- * (setTimeout-chained autoplay, a scrubber) but needs no persisted state:
- * a trace belongs to one run, not to the block.
- */
+/** Plays back a run trace (one entry per executed line: {line, func, depth, locals}) over the student's source. Needs no persisted state. */
 export default function TraceViewer({ code, trace, output, error, truncated, onClose }) {
   const [idx, setIdx] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);

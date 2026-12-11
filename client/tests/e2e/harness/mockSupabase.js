@@ -1,6 +1,4 @@
-// In-memory stand-in for the Supabase client, for headless UI tests only.
-// Supports the query-builder calls the app makes. window.__noStudy = true
-// simulates a database that hasn't had section 13 run.
+// In-memory Supabase stand-in for headless UI tests. window.__noStudy = true simulates a database missing section 13.
 const day = (n) => new Date(Date.now() - n * 86400000).toISOString();
 const link = (id, title) => ({ type: 'internalLink', attrs: { noteId: id, title } });
 const p = (...content) => ({ type: 'paragraph', content });

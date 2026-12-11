@@ -3,11 +3,7 @@ import { analyzeManifests, applyCluster, tickCluster, containerExited, container
 import { makeSandboxShell } from '../sandboxShell';
 import { webContainerUnavailableReason } from '../webcontainer';
 
-// `kubectl` in the terminal, against one small cluster that lives in this
-// page (the same model as the Kubernetes block: pods go Pending →
-// ContainerCreating → Running, Deployments replace deleted pods, rolling
-// updates, CrashLoopBackOff). Each pod's container really runs its command
-// in the browser sandbox, so `kubectl logs` shows real output.
+// `kubectl` against one small in-page cluster (same model as the Kubernetes block). Each pod's container runs its command in the sandbox.
 
 const TICK_MS = 700;
 const K = { docs: new Map(), analysis: null, cluster: null, timer: null, logs: {}, execs: new Map(), created: {} };

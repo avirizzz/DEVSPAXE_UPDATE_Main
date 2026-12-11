@@ -1,21 +1,7 @@
-// Theory of computation: finite automata (DFA, NFA), pushdown automata and
-// Turing machines, for the state-diagram blocks. Label syntax, checks,
-// step-by-step runs, subset construction, minimisation and layout. Pure data —
-// no React — so the unit tests and the diagram templates can use it.
-//
-// A machine (one diagram snapshot):
-//   { kind: 'dfa' | 'nfa' | 'pda' | 'tm',
-//     states: [{ id, name, x, y, accept?, reject? }],
-//     start: stateId | null,
-//     transitions: [{ id, from, to, label, bend?, angle? }],
-//     caption?, sample? }
-// One arrow carries every move between two states, written the textbook way:
-//   DFA / NFA  a, b          (NFA also ε)
-//   PDA        a, Z → AZ     read, pop → push; moves separated by ;
-//   TM         0 → X, R      read → write, move; `0 → R` keeps the symbol
-//
-// A recorded run adds `run` to each step (what to highlight, the tape, the
-// stack, the verdict) and a `caption` saying what happened.
+// Finite automata, pushdown automata and Turing machines for the state-diagram blocks. Pure data, no React.
+// Machine: { kind: dfa|nfa|pda|tm, states: [{ id, name, x, y, accept?, reject? }], start, transitions: [{ id, from, to, label, bend?, angle? }] }.
+// One arrow carries every move between two states: DFA/NFA "a, b"; PDA "a, Z → AZ" (read, pop → push; moves split by ;); TM "0 → X, R" (read → write, move).
+// A recorded run adds `run` (highlights, tape, stack, verdict) and a `caption` to each step.
 
 export const EPS = 'ε';
 export const BLANK = '␣';
@@ -48,7 +34,7 @@ const MAX_PDA_CONFIGS = 20000;
 const MAX_STACK = 40;
 const MAX_DFA_STATES = 24;
 
-// ─── Symbols and labels ──────────────────────────────────────────────────────
+// Symbols and labels
 
 const EPS_WORD = /^(?:ε|λ|eps|epsilon|lambda)$/i;
 const BLANK_WORD = /^(?:␣|_|□|blank)$/i;
@@ -88,11 +74,7 @@ export function tidyLabel(kind, text) {
     .replace(/^[,;\s]+|[,;\s]+$/g, '');
 }
 
-// ─── Notation ────────────────────────────────────────────────────────────────
-// PDA and TM labels can be written two ways; each diagram picks one and every
-// label is shown in it, whatever it was typed as.
-//   slash (default)  a, Z/AZ     a/X, R
-//   arrow            a, Z → AZ   a → X, R
+// Notation: PDA/TM labels are shown in the diagram's chosen style (slash "a, Z/AZ" or arrow "a, Z → AZ"), whatever was typed.
 export const notationOf = (data) => (data?.notation === 'arrow' ? 'arrow' : 'slash');
 export const NOTATION_EXAMPLE = {
   pda: { slash: 'a, Z/AZ', arrow: 'a, Z → AZ' },
@@ -115,10 +97,7 @@ export function labelLines(kind, label, notation = 'slash') {
   return [s];
 }
 
-// ─── Symbol boxes (the label editor) ─────────────────────────────────────────
-// A label as rows of cells, one cell per symbol:
-//   dfa/nfa  [[a, b, …]]            pda  [[read, pop, push], …]     tm  [[read, write, move], …]
-// null when the label can't be read as boxes (it's then edited as text).
+// Symbol boxes: a label as rows of cells (dfa/nfa [[a, b]], pda [[read, pop, push]], tm [[read, write, move]]); null if unreadable.
 export function labelToRows(kind, label) {
   const raw = String(label ?? '').trim();
   if (kind === 'dfa' || kind === 'nfa') {
@@ -216,7 +195,7 @@ export function ruleText(kind, r, notation = 'slash') {
   return r.read;
 }
 
-// ─── The machine, compiled ───────────────────────────────────────────────────
+// The machine, compiled
 
 export function compile(data) {
   const kind = isTocKind(data?.kind) ? data.kind : 'dfa';
@@ -268,7 +247,7 @@ function reachable(g) {
   return seen;
 }
 
-// ─── Checks ──────────────────────────────────────────────────────────────────
+// Checks
 
 /**
  * Problems and notes about a machine, for the line under the diagram.
@@ -336,7 +315,7 @@ export function analyze(data) {
   return { g, issues };
 }
 
-// ─── Formal definition and transition table ──────────────────────────────────
+// Formal definition and transition table
 
 export function formalParts(data) {
   const g = compile(data);
@@ -430,7 +409,7 @@ export function transitionGrid(data) {
   };
 }
 
-// ─── Running a machine ───────────────────────────────────────────────────────
+// Running a machine
 
 /** Split an input string into symbols: by spaces/commas if it has any, else longest match against the alphabet. */
 export function tokenize(input, symbols = []) {
@@ -635,7 +614,7 @@ export function accepts(data, input, opts) {
   return steps[steps.length - 1].run.verdict === 'accept';
 }
 
-// ─── Layout ──────────────────────────────────────────────────────────────────
+// Layout
 
 /** State radius: grows with the name so {q0,q1,q2} still fits. */
 export function stateRadius(name) {
@@ -700,7 +679,7 @@ function mergeEdges(moves, kind) {
   }));
 }
 
-// ─── NFA → DFA (subset construction) ─────────────────────────────────────────
+// NFA → DFA (subset construction)
 
 export function subsetSteps(data) {
   const g = compile(data);
@@ -768,7 +747,7 @@ export function subsetSteps(data) {
   return steps;
 }
 
-// ─── DFA minimisation (partition refinement) ─────────────────────────────────
+// DFA minimisation (partition refinement)
 
 export function minimizeSteps(data) {
   const g = compile(data);
@@ -880,7 +859,7 @@ export function minimizeSteps(data) {
   return steps;
 }
 
-// ─── The Simulate panel ──────────────────────────────────────────────────────
+// The Simulate panel
 
 export function automatonTasks(kind) {
   if (kind === 'nfa') return [['run', 'Run an input'], ['subset', 'Convert to a DFA (subset construction)']];
@@ -901,7 +880,7 @@ export function runAutomatonTask(data, params = {}) {
   return runMachine(data, params.input ?? '', { acceptBy: params.acceptBy, bottom: params.bottom ?? data?.bottom ?? 'Z' });
 }
 
-// ─── Switching between machine types ─────────────────────────────────────────
+// Switching between machine types
 
 /**
  * Keep the drawing when the diagram type changes between DFA, NFA, PDA and TM:
@@ -958,7 +937,7 @@ export const EMPTY = Object.fromEntries(TOC_KINDS.map((k) => [k, { kind: k, stat
 /** The keys of a sample to drop onto a diagram (everything but the machine type). */
 export const exampleFor = (kind) => omit(SAMPLES[kind], ['kind']);
 
-// ─── Sample machines ─────────────────────────────────────────────────────────
+// Sample machines
 
 export const SAMPLES = {
   dfa: {

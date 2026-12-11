@@ -2,13 +2,8 @@ import { createShell } from './minish';
 import { getWebContainer } from './webcontainer';
 import { starterFor } from './starterFiles';
 
-// A shell (minish) whose files and programs live in the browser's Node
-// sandbox (WebContainer). `root` is a folder that plays "/" — a container's
-// own filesystem, a CI job's machine — so `cat /app/hello.txt` finds the
-// right file. Commands the shell doesn't know (node, npm, npx, python3) run
-// for real in the sandbox. Everything that needs a real Linux machine —
-// package managers, compilers, servers, system tools — is explained in one
-// line and skipped, so the lines around it still run.
+// A minish shell whose files and programs live in the browser WebContainer sandbox; `root` plays "/".
+// node, npm, npx and python3 run for real; anything needing a real Linux machine is explained in one line and skipped.
 
 const ANSI = /\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07/g; // eslint-disable-line no-control-regex
 

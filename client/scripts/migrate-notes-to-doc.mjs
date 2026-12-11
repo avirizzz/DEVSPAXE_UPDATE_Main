@@ -1,30 +1,14 @@
 #!/usr/bin/env node
-// One-time migration: converts every note's flat `blocks` array into the
-// continuous-document editor's `notes.doc` (Tiptap/ProseMirror JSON).
-// Safe to re-run — only touches notes whose `doc` is still the default
-// empty `{}`, so anything already migrated (or hand-edited in the new
-// editor since) is left untouched. Original `blocks` rows are never
-// modified or deleted by this script; embed-type rows stay the live
-// content source, just referenced from the doc instead of rendered from
-// a flat array.
-//
-// Requires the Supabase SERVICE ROLE key (Settings -> API -> service_role,
-// NOT the anon key) because it needs to bypass RLS to reach every user's
-// notes in one pass. Never commit this key or put it in a .env file that
-// gets checked in — pass it inline on the command line for this one run.
-//
-// Usage (run from client/):
-//   SUPABASE_URL=https://xxx.supabase.co SUPABASE_SERVICE_ROLE_KEY=xxx node scripts/migrate-notes-to-doc.mjs --dry-run
-//   SUPABASE_URL=https://xxx.supabase.co SUPABASE_SERVICE_ROLE_KEY=xxx node scripts/migrate-notes-to-doc.mjs
+// One-time migration: converts each note's flat `blocks` array into `notes.doc` (Tiptap/ProseMirror JSON).
+// Safe to re-run: only notes whose `doc` is still the empty `{}` are touched, and `blocks` rows are never modified.
+// Needs the Supabase service_role key (bypasses RLS). Pass it inline, never commit it.
+// Usage (from client/): SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... node scripts/migrate-notes-to-doc.mjs [--dry-run]
 
 import { JSDOM } from 'jsdom';
 import { createClient } from '@supabase/supabase-js';
 import { buildDocFromBlocks, isRealDoc } from '../src/components/editor/legacyDoc.js';
 
-// generateJSON (used inside buildDocFromBlocks) parses HTML via DOMParser,
-// which only exists in a browser. This is the plain-Node polyfill for it.
-// The conversion logic itself is shared with the live editor, which
-// auto-converts any note that still has no doc the first time it's opened.
+// generateJSON needs DOMParser, which only exists in browsers; this is a plain-Node polyfill.
 const dom = new JSDOM('');
 global.window = dom.window;
 global.document = dom.window.document;

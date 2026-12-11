@@ -1,13 +1,6 @@
 import { layoutTree } from './treeLayout';
 
-/**
- * Renders any tree laid out by layoutTree: SVG edges underneath, HTML nodes
- * (so they can hold inputs) absolutely positioned on top. Used by the
- * binary tree, heap, segment tree, recursion tree and trie diagrams.
- *
- * Ghost nodes (missing-child placeholders) are only drawn when renderGhost
- * returns something — i.e. in edit mode, as "add a child here" slots.
- */
+/** Renders a tree from layoutTree: SVG edges under absolutely positioned HTML nodes. Ghost nodes appear only when renderGhost returns something (edit mode). */
 export default function TreeView({ root, renderNode, renderGhost, edgeStyle, nodeWidth = 44, nodeHeight = 44, gapX = 14, gapY = 46, label, inline = false }) {
   const layout = layoutTree(root, { nodeWidth, nodeHeight, gapX, gapY });
   if (!layout.nodes.length) return null;

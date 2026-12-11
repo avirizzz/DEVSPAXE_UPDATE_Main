@@ -1,12 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-// How the rest of the app reaches the tutor: open or close it, hand it work
-// ("explain this block's error"), tell it what a code block last did, and let
-// it see the note that's open and where things are on screen.
-//
-// This file is loaded with the app, so it imports nothing but React; the
-// skills and the panel are loaded when the tutor is first opened.
-//
+// Shared tutor state and entry points for the rest of the app. Imports only React; the skills and panel load on first open.
 // state: {
 //   open       the panel is open (remembered between visits)
 //   available  a note the tutor can work on is on screen
@@ -36,18 +30,17 @@ import { useSyncExternalStore } from 'react';
 // status: 'done'|'failed'|'declined', action? }] } and { kind: 'confirm',
 // confirmId, preview: { title, lines: [[label, value]] }, status:
 // 'pending'|'approved'|'declined'|'expired' }.
-// Every change makes a new state object; nothing in it is edited in place.
+// State is immutable: every change makes a new object.
 
 const KEY = 'devspaxe_tutor';
 const MAX_MESSAGES = 100;
-// the same skills as router.js and modes as modes.js, repeated here to keep this file import-free
+// Same skills and modes as router.js and modes.js, repeated to keep this file import-free.
 const SKILLS = ['error', 'test', 'quiz', 'hint', 'debug', 'design', 'review'];
 const MODES = ['tutor', 'examiner', 'reviewer'];
 const ROLES = ['user', 'tutor'];
 const MAX_LEVEL = 6;
 
-// Only `open` is remembered, and only `open` is read back: whatever else is in
-// storage never reaches the state.
+// Only `open` is persisted and read back.
 function readOpen() { try { return JSON.parse(localStorage.getItem(KEY) || '{}')?.open === true; } catch { return false; } }
 function writeOpen(open) { try { localStorage.setItem(KEY, JSON.stringify({ open })); } catch { /* storage blocked, or none (Node) */ } }
 
@@ -83,7 +76,7 @@ function set(patch) {
   const openChanged = 'open' in patch && patch.open !== state.open;
   state = { ...state, ...patch };
   if (openChanged) writeOpen(state.open);
-  // a subscriber that throws must not keep the others from hearing, or break the caller
+  // a throwing subscriber must not stop the others
   listeners.forEach((l) => { try { l(); } catch (err) { console.error('tutor: a subscriber failed', err); } });
 }
 
@@ -95,10 +88,8 @@ export function useTutorState() { return useSyncExternalStore(subscribe, getTuto
 /** For code outside React: call `listener` after every change. Returns the unsubscribe. */
 export const subscribeTutor = subscribe;
 
-// ── open, close, and work for the panel ──
 
-// Keeps only what a request is made of, so a click event handed over by
-// `onClick={openTutor}` is not queued as work. A skill wins over a prompt.
+// Keeps only the request fields, so a click event from `onClick={openTutor}` is not queued as work. A skill wins over a prompt.
 function toRequest(r) {
   if (!r || typeof r !== 'object') return null;
   if (SKILLS.includes(r.skill)) {
@@ -111,10 +102,7 @@ function toRequest(r) {
   return prompt ? { id: newId(), prompt } : null;
 }
 
-/**
- * Open the tutor; with `{ skill, blockId?, testId? }` or `{ prompt }`, also
- * queue that as work for it (a prompt is handled as if typed).
- */
+/** Open the tutor; with `{ skill, blockId?, testId? }` or `{ prompt }`, also queue that as work (a prompt is handled as if typed). */
 export function openTutor(request) {
   const queued = toRequest(request);
   if (!queued) { if (!state.open) set({ open: true }); return; }
@@ -136,13 +124,10 @@ export function takeRequests() {
   return taken;
 }
 
-// ── the conversation ──
 
 /**
- * Add a message: { role: 'user' | 'tutor', text, result?, suggestions? }.
- * `id` and `at` are filled in when left out. A message whose id is already in
- * the conversation replaces that one, in place. Returns the stored message, or
- * null when it was not one (no role).
+ * Add a message: { role: 'user' | 'tutor', text, result?, suggestions? }. `id` and `at` default.
+ * A message with an existing id replaces it in place. Returns the stored message, or null without a role.
  */
 export function pushMessage(msg) {
   if (!msg || typeof msg !== 'object' || !ROLES.includes(msg.role)) return null;
@@ -156,7 +141,6 @@ export function pushMessage(msg) {
   return message;
 }
 
-// ── the hint pinned to the note ──
 
 /** Show `{ target, title, hints, level? }` on the note, or take it off with null. */
 export function setOverlay(overlay) {
@@ -184,11 +168,10 @@ export function setQuiz(quiz) {
   set({ quiz: next });
 }
 
-// ── the problem in hand ──
 
 const clampLevel = (n) => Math.min(MAX_LEVEL, Math.max(0, Math.trunc(Number(n)) || 0));
 
-// Only the session's own keys, each checked; `ai` is never set through here.
+// Only the session's own keys; `ai` is never set here.
 function cleanSession(base, patch) {
   const p = patch && typeof patch === 'object' ? patch : {};
   const next = { ...base };
@@ -201,7 +184,7 @@ function cleanSession(base, patch) {
   if ('fullAnswer' in p) next.fullAnswer = p.fullAnswer === true;
   if ('blockId' in p) next.blockId = usable(p.blockId) ? p.blockId : null;
   if ('debug' in p) next.debug = p.debug && typeof p.debug === 'object' ? p.debug : null;
-  // the selection a conversation is about, kept so follow-ups still see it
+  // kept so follow-ups still see the selection
   if ('about' in p) next.about = p.about && typeof p.about === 'object' && typeof p.about.text === 'string' ? p.about : null;
   return next;
 }
@@ -235,7 +218,6 @@ export function bumpSeq() {
   return state.seq;
 }
 
-// ── what the code blocks last did ──
 
 const usable = (key) => key != null && key !== '';
 
@@ -253,10 +235,7 @@ export function clearSignal(blockId) {
   set({ signals });
 }
 
-// ── where things are on screen ──
-// A block registers an anchor under its id, the note's text under 'note':
-// { resolve(target) → { rect, visible } | null, reveal(target) }.
-// Anchors are looked up when needed; registering one is not a state change.
+// Anchors: a block registers under its id, the note text under 'note': { resolve(target) → { rect, visible } | null, reveal(target) }.
 const anchors = new Map(); // key → { anchor }, one per registration
 
 export function registerAnchor(key, anchor) {
@@ -268,7 +247,6 @@ export function registerAnchor(key, anchor) {
 }
 export const getAnchor = (key) => anchors.get(key)?.anchor ?? null;
 
-// ── the note that's open ──
 let registration = null; // { ctx: { noteId, title?, getDoc(), scrollEl(), insertCallout(json), getLedger(), setLedger(ledger) } }
 const noteWaiters = new Set(); // { noteId, resolve, timer }
 
@@ -282,8 +260,7 @@ function titleFor(ctx) {
   return null;
 }
 
-// The thread is kept across notes; a divider marks where the new one starts
-// (replacing a divider that nothing was said after).
+// A divider marks where a new note starts, replacing a trailing divider.
 function withDivider(messages, title) {
   if (!messages.length) return messages;
   const divider = { id: newId(), at: Date.now(), role: 'tutor', kind: 'divider', text: title ? `Now in "${title}"` : 'Now in this note' };
@@ -292,11 +269,9 @@ function withDivider(messages, title) {
 }
 
 /**
- * The note on screen. A different note than last time starts the note's work
- * over: hint, quiz, block signals and session go (what is known about the AI
- * stays), and seq goes up so answers still on their way for the old note are
- * dropped. The conversation stays, with a divider. Queued requests, `open`
- * and the agent stay. Returns the unregister.
+ * The note on screen. A different note resets hint, quiz, block signals and session (not `ai`) and bumps seq
+ * so stale answers are dropped. The conversation (with a divider), queued requests, `open` and the agent stay.
+ * Returns the unregister.
  */
 export function registerTutorNote(ctx) {
   if (!ctx || !usable(ctx.noteId)) return () => {};
@@ -317,12 +292,8 @@ export function registerTutorNote(ctx) {
 }
 export const currentTutorNote = () => registration?.ctx ?? null;
 
-// ── what the student has selected in the note ──
 // selection: { kind: 'code' | 'text', text, label, blockId?, language?, startLine?, endLine?, at } | null
-// Set by the code blocks (Monaco) and the note body (Tiptap) as the selection
-// changes; it stays while focus moves to the panel, so a message typed there
-// is about it. Cleared when the selection collapses in its editor, when the
-// student removes it from the composer, or when the note changes.
+// Set by code blocks and the note body. It stays while focus moves to the panel; cleared when the selection collapses, is removed in the composer, or the note changes.
 export const SELECTION_MAX = 6000;
 const SELECTION_KINDS = ['code', 'text'];
 
@@ -374,7 +345,6 @@ export function waitForNote(noteId, ms = 4000) {
   });
 }
 
-// ── the app around the tutor ──
 // Dashboard registers { getSnapshot() → { view, activeNoteId, subjects, notebooks,
 // notes, features }, actions: { openNote(noteId, notebookId), openSubject(id),
 // openNotebook(id), navigate(view), goHome(), reloadTree(), refreshNotes(),
@@ -412,7 +382,6 @@ export function setAppView({ view, noteTitle } = {}) {
 /** Should the panel show? Open, and either the app or a note is there. */
 export const selectPanelVisible = (s) => !!s?.open && (!!s.app?.ready || !!s.available);
 
-// ── the agent run and its confirm gate ──
 let confirmWaiter = null; // { id, runId, resolve, timer }
 
 function settleConfirm(reason) {
@@ -445,8 +414,7 @@ export function endAgentRun(runId) {
 }
 
 /**
- * Ask the user to OK a tool call. → { id, decision: Promise<{ approved, reason }> },
- * reason 'approved' | 'declined' | 'stopped' | 'superseded' | 'timeout'.
+ * Ask the user to OK a tool call. → { id, decision: Promise<{ approved, reason }> }, reason 'approved' | 'declined' | 'stopped' | 'superseded' | 'timeout'.
  * Only one confirm is pending at a time; a new one declines the old.
  */
 export function requestConfirm(runId, { tool, args, preview } = {}, { timeoutMs = CONFIRM_TIMEOUT_MS } = {}) {
@@ -477,7 +445,7 @@ export function stopAgent() {
 
 /** Tests only: back to a closed, empty tutor with nothing registered. Storage is left alone. */
 export function __resetTutorForTests() {
-  // anything still waiting is answered, so no test is left hanging on it
+  // answer anything still waiting so no test hangs
   settleConfirm('stopped');
   for (const w of [...noteWaiters]) settleWaiter(w, false);
   state = fresh(false);

@@ -1,7 +1,4 @@
-/**
- * What a code block starts with in each language, and what happens to its text
- * when the language changes. Pure, so it can be tested without the editor.
- */
+/** Per-language starters for code blocks, and how text changes on a language switch. */
 
 export const BOILERPLATES = {
   javascript: `console.log("Hello, World!");\n`,
@@ -20,11 +17,7 @@ export const RUNNER_MARKS = ['---- runner: do not edit ----', '# --- runner: rea
 const hasRunner = (text) => RUNNER_MARKS.some((m) => text.includes(m));
 const langKey = (lang) => (lang === 'c++' ? 'cpp' : lang);
 
-/**
- * The program to run for a block: a challenge block's hidden harness wrapped
- * around the student's text (`before` adds no line, so error line numbers stay
- * the student's). Text that already has a runner, and ordinary blocks, run as they are.
- */
+/** The program to run: a challenge harness wrapped around the student text (`before` adds no line, so error lines match). */
 export function runnableCode(content, lang, text = content?.text ?? '') {
   const h = content?.harness?.[langKey(lang)];
   const code = String(text ?? '');
@@ -61,10 +54,7 @@ export function starterFor(content, lang) {
   return content?.starters?.[lang] ?? BOILERPLATES[lang];
 }
 
-/**
- * Resets a block's code to its starter: just this language (its draft is
- * dropped too), or every language (all drafts dropped). Tests and stdin stay.
- */
+/** Resets a block to its starter, for one language or all (drafts dropped). Tests and stdin stay. */
 export function resetCode(content, lang, { all = false } = {}) {
   const current = content || {};
   const next = { ...current, text: starterFor(current, lang) ?? '' };
@@ -75,13 +65,7 @@ export function resetCode(content, lang, { all = false } = {}) {
   return next;
 }
 
-/**
- * The block's content after switching language. Each language keeps its own
- * draft: the current text is saved under the old language, and the new one
- * gets its saved draft, else its challenge starter, else (when the old text was
- * never edited) its boilerplate, else the text carries over unchanged. A
- * default title follows the language; test cases and stdin are shared.
- */
+/** Content after a language switch: each language keeps its own draft; test cases and stdin are shared. */
 export function switchLanguage(content, oldLang, newLang) {
   const current = content || {};
   if (oldLang === newLang) return { ...current, linkedBlockId: null };

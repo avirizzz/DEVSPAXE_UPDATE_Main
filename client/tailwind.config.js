@@ -1,8 +1,4 @@
-// Theme colours are hex CSS variables (they swap per light/dark theme), and
-// Tailwind can't apply an opacity modifier to a bare `var(--x)` — classes
-// like `bg-primary/10` or `border-primary/30` were silently generated as
-// nothing at all. color-mix() with the <alpha-value> placeholder makes every
-// opacity modifier work against any variable, in both themes.
+// color-mix() with <alpha-value> so opacity modifiers (bg-primary/10) work on CSS-variable colors.
 const themed = (name) => `color-mix(in srgb, var(--${name}) calc(<alpha-value> * 100%), transparent)`;
 
 export default {
@@ -31,8 +27,6 @@ export default {
         'rail-ink': themed('rail-ink'),
         'rail-ink-dim': themed('rail-ink-dim'),
 
-        /* Legacy aliases so untouched components keep rendering while the
-           overhaul rolls through them surface by surface. */
         'app-bg': themed('paper'),
         'sidebar-bg': themed('surface'),
         'surface-bg': themed('surface'),

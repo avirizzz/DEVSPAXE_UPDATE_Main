@@ -1,11 +1,6 @@
-// Which skill is a message asking for? Three local engines answer in order:
-// slash commands, keyword scoring, then what the note's code blocks last
-// reported. Anything passed as `extra` (the Groq slot) is asked after them, and
-// only when none of the three is sure. A concept question (isConceptQuestion)
-// skips all of them: it is 'none', unsure.
-//
-// Engines get the state { text, hasError, hasFailing } (frozen) and the
-// question below, and answer one of its options. 'none' means "no skill fits".
+// Which skill is a message asking for? Local engines answer in order: slash commands, keyword scoring, then block signals.
+// `extra` engines (the AI) are asked only when none is sure. A concept question skips all of them: 'none', unsure.
+// Engines get the frozen state { text, hasError, hasFailing } and the question below; 'none' means no skill fits.
 
 import { decide, keywordEngine } from './decide';
 import { COMMANDS, parseCommand } from './modes';
@@ -13,15 +8,13 @@ import { COMMANDS, parseCommand } from './modes';
 export const SKILLS = Object.freeze(['error', 'test', 'quiz', 'hint', 'debug', 'design', 'review']);
 export const ROUTE_QUESTION = Object.freeze({ id: 'route', type: 'choice', options: Object.freeze([...SKILLS, 'none']) });
 export const ROUTE_THRESHOLD = 0.6;
-// How long an async `extra` engine gets unless the call says otherwise, so a
-// request that never comes back cannot leave a message unanswered for good.
-// The local engines answer at once and are never timed.
+// How long an async `extra` engine gets by default, so a hung request cannot leave a message unanswered. Local engines are never timed.
 export const ROUTE_TIMEOUT_MS = 8000;
 
 const SIGNAL_CONFIDENCE = 0.65; // sure enough to act on
 const UNSURE = 0.3;             // an answer, but below the threshold
 
-// ── /error, /test, /quiz, /hint, /debug, /design, /review (modes.js COMMANDS) ──
+// /error, /test, /quiz, /hint, /debug, /design, /review (modes.js COMMANDS)
 const commandEngine = Object.freeze({
   name: 'command',
   answer(state, question) {
@@ -34,11 +27,8 @@ const commandEngine = Object.freeze({
   },
 });
 
-// ── keywords ──
-// Matched against the lower-cased message. A weight of 1 is enough to act on
-// by itself; 0.5 only leans that way (it needs a second hit, or it shows up as
-// a suggestion). "test" is the awkward word: "test me" asks for a quiz, "test
-// case" and "tests fail" are about failing tests, and the bare word only leans.
+// Matched against the lower-cased message. Weight 1 is enough to act on; 0.5 only leans (needs a second hit, or becomes a suggestion).
+// "test" is awkward: "test me" is a quiz, "test case" and "tests fail" are failing tests, and the bare word only leans.
 const KEYWORDS = {
   // the program stopped: it would not build, or it blew up while running
   error: [
@@ -90,9 +80,7 @@ const KEYWORDS = {
     /\bmemori[sz]e\b/,
     [/\bpracti[cs](?:e|ing)\b/, 0.5], // "best practice" should not start a quiz
   ],
-  // the student wants help finding a bug. These words say little about what is
-  // wrong, so they only lean: a block's error or failing test (the signals
-  // engine) still decides when there is one.
+  // help finding a bug: these words say little about what is wrong, so they only lean; a block's error or failing test still decides.
   debug: [
     [/\bdebug(?:s|ged|ging)?\b/, 0.5],
     [/\bbug(?:s|gy)?\b/, 0.5],
@@ -118,9 +106,7 @@ const KEYWORDS = {
 };
 const keywordsEngine = Object.freeze(keywordEngine(KEYWORDS));
 
-// One engine per option, to rank every option that had a hit (the engine above
-// only names the winner). Confidence rises with the hit weight, so sorting by
-// it is sorting by score; ties keep the order of the table.
+// One engine per option, to rank every option that had a hit. Confidence rises with hit weight, so sorting by it sorts by score.
 const perOption = Object.keys(KEYWORDS).map((option) => [option, keywordEngine({ [option]: KEYWORDS[option] })]);
 function keywordRanking(state) {
   return perOption
@@ -130,10 +116,7 @@ function keywordRanking(state) {
     .map(([option]) => option);
 }
 
-// ── signals ──
-// "help", "why?", "it's not working": the message says nothing about what is
-// wrong, so go by what the blocks last reported. An error comes first: code
-// that does not run cannot pass its tests either.
+// "help", "why?", "it's not working" say nothing about what is wrong, so go by what the blocks last reported (an error before a failing test).
 const VAGUE = [
   // a bare "why" is usually a knowledge question ("why does a heap have to be
   // complete"); it is vague only about the student's own code, or on its own
@@ -157,16 +140,10 @@ const signalsEngine = Object.freeze({
   },
 });
 
-// ── concept questions ──
-// "what is a heap", "explain exception handling", "difference between bfs and
-// dfs": a knowledge question, not about the student's own code, so no skill
-// (and no mode) fits, whatever keywords it holds ("what is a syntax error" is
-// not a request to explain this note's error). It answers 'none', unsure, and
-// routeMessage asks no other engine: the AI answers it as a conversation.
+// "what is a heap", "explain exception handling": a knowledge question, not about the student's own code, so no skill or mode fits
+// and routeMessage asks no other engine (the AI answers it as a conversation).
 const CONCEPT_START = /^(?:what(?:'?s| is| are| does)|explain|define|how (?:does|do|is|are)|difference between)\b/;
-// ...unless it points at the student's own work ("explain this", "what does my
-// code do", "what are the requirements here", "explain the error") or says
-// something is wrong ("what is wrong").
+// Unless it points at the student's own work ("explain this", "what does my code do", "explain the error") or says something is wrong.
 const OWN_WORK = [
   /\b(?:my|this|that|it|here)\b/,
   /\bthe (?:errors?|exceptions?|bugs?|tests?|output|code|program|traceback|crash|failures?)\b/,
@@ -197,8 +174,7 @@ const MODE_FOR = Object.freeze({ design: 'examiner', review: 'reviewer' });
 /** modeFor(skill) → 'tutor' | 'examiner' | 'reviewer' */
 export const modeFor = (skill) => (Object.hasOwn(MODE_FOR, skill) ? MODE_FOR[skill] : 'tutor');
 
-// What to offer when no engine is sure: the skills the wording leaned towards,
-// then the ones a block has something to show for, then a quiz (always possible).
+// What to offer when no engine is sure: skills the wording leaned towards, then ones a block has something to show for, then a quiz.
 function suggest(state) {
   const out = keywordRanking(state);
   if (state.hasError) out.push('error');
@@ -208,16 +184,11 @@ function suggest(state) {
 }
 
 /**
- * Route one message.
- *   routeMessage(text, { hasError, hasFailing }, { extra, timeoutMs })
+ * routeMessage(text, { hasError, hasFailing }, { extra, timeoutMs })
  *   → { skill, confidence, engine, confident, suggestions, mode }
- * `skill` is set only when an engine is confident about a real skill; then
- * `suggestions` is empty. Otherwise (nobody is sure, or the answer is 'none')
- * `skill` is null, `confident` is false and `suggestions` lists what to offer.
- * `confidence` and `engine` are those of the best answer either way.
- * `mode` is the mode the skill runs in (see modeFor); 'tutor' when skill is null.
- * `timeoutMs` is how long each async `extra` engine gets (see decide); left
- * out it is ROUTE_TIMEOUT_MS, and 0 means no limit.
+ * `skill` is set only when an engine is confident about a real skill (suggestions is then empty); otherwise it is null,
+ * `confident` is false and `suggestions` lists what to offer. `mode` is 'tutor' when skill is null.
+ * `timeoutMs` is the per-engine limit for async `extra` engines (default ROUTE_TIMEOUT_MS, 0 = none).
  */
 export async function routeMessage(text, signals, options) {
   const state = Object.freeze({ text: String(text ?? ''), hasError: !!signals?.hasError, hasFailing: !!signals?.hasFailing });

@@ -1,5 +1,4 @@
-// Task 'agent': request validation, tool-call checking, message mapping,
-// budget trimming and the code guard. Groq is a fake fetch; no network.
+// Task 'agent': validation, tool-call checking, message mapping, trimming and the code guard. Fake fetch, no network.
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');

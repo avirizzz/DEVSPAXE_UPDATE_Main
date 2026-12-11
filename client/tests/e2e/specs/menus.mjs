@@ -22,7 +22,7 @@ const fsData = () => page.evaluate(() => window.__store.get('b3').content.snapsh
 const cpos = async (x, y) => page.$eval('canvas[role=img]', (c, x, y) => { const r = c.getBoundingClientRect(); return { x: r.left + (x * r.width) / 720, y: r.top + (y * r.height) / 400 }; }, x, y);
 const rclick = async (pt) => { await page.mouse.click(pt.x, pt.y, { button: 'right' }); await wait(120); };
 
-// ── freestyle
+// freestyle
 await (await page.$('canvas[role=img]')).scrollIntoView(); await wait(700);
 await page.click('button[title^="Select & move"]');
 let a = await cpos(30, 30), b = await cpos(320, 150);
@@ -83,7 +83,7 @@ await clickItem('Ungroup');
 d = await fsData();
 ok([...d.shapes, ...d.labels].every((q) => !q.g), 'ungrouped');
 
-// ── diagram (array) menu
+// diagram (array) menu
 const arr = await page.$$('[data-type=diagramEmbed]');
 const rDiagram = async (el) => { const sp = await el.$('[role=group] > div span.ml-auto'); await sp.scrollIntoView(); await wait(700); const bb = await sp.boundingBox(); await page.mouse.click(bb.x + 10, bb.y + bb.height / 2, { button: 'right' }); await wait(120); };
 await rDiagram(arr[0]);

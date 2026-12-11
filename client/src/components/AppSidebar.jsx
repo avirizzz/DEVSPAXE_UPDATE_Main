@@ -15,20 +15,8 @@ import { typingMenuItems } from './typingMenu';
 import { useTerminalState, toggleTerminal } from '../lib/terminal/bus';
 import { useTutorState, toggleTutor } from '../lib/tutor/bus';
 
-/* ---------------------------------------------------------------------------
-   One element, two states — not a rail plus a bolted-on panel.
-
-   COLLAPSED (56px): the icon rail. Every destination (Home,
-   Graph, Settings, theme, clock, sign out) lives here.
-
-   EXPANDED (~280px): the rail's own content is replaced — not joined — by
-   the navigator. Picking a subject and browsing inside one are two
-   different screens, not two rows sharing a shelf: a subject click PUSHES
-   into its notebook list; a notebook click PUSHES into its note list; Back
-   pops out, the way a drill-down list works everywhere else. Every screen
-   is one plain vertical list, full width, vertical scroll only — nothing
-   here wraps sideways or runs out of room as it grows.
-   --------------------------------------------------------------------------- */
+/* Collapsed (56px): the icon rail. Expanded (~280px): the navigator replaces the rail as a drill-down list:
+   a subject pushes into its notebooks, a notebook into its notes, Back pops. Each screen is one vertical list. */
 
 const RailButton = forwardRef(function RailButton(
   { icon: Icon, label, active, onClick, danger, lit, haspopup },
@@ -127,7 +115,6 @@ export default function AppSidebar({
   const needsDb = !features.study;
   const trashLabel = needsDb ? 'Move to trash (run the database update first)' : 'Move to trash';
 
-  // Right-click menus for the navigator's rows.
   const noteMenu = (e, n) => menu.open(e, [
     { label: 'Open', icon: ExternalLink, onSelect: () => onSelectNote(n.id, n.notebook_id) },
     { label: n.pinned ? 'Unpin' : 'Pin to top', icon: n.pinned ? PinOff : Pin, disabled: needsDb, onSelect: () => rowActions.togglePin?.(n.id, !n.pinned) },
@@ -150,8 +137,7 @@ export default function AppSidebar({
     { label: 'Delete subject', icon: Trash2, danger: true, onSelect: async () => { if (await confirmAsync('Delete subject?', 'The notebooks inside it are kept — they just become uncategorised.')) rowActions.deleteSubject?.(sub.id); } },
   ]);
   const [expanded, setExpanded] = useState(() => localStorage.getItem('navExpanded') !== 'false');
-  // Which screen the navigator shows. Independent of what's actually open —
-  // Back moves this without touching the note sitting in the editor.
+  // Which screen the navigator shows; independent of the open note.
   const [level, setLevel] = useState(activeNotebookId ? 'notes' : activeSubjectId ? 'notebooks' : 'subjects');
   const [sharedNotes, setSharedNotes] = useState([]);
   const [sharedOpen, setSharedOpen] = useState(false);
@@ -164,11 +150,7 @@ export default function AppSidebar({
     });
   };
 
-  // A note opened from anywhere else (Home, the command palette, an
-  // internal [[link]]) re-points the navigator at where it lives. A Back
-  // click inside the navigator itself never triggers this — it doesn't
-  // touch activeNoteId, so it isn't fought by this sync.
-  // (Adjusted during render when the note changes, rather than in an effect.)
+  // Opening a note from elsewhere re-points the navigator at it (adjusted during render, not in an effect).
   const [syncedNoteId, setSyncedNoteId] = useState(activeNoteId);
   if (activeNoteId !== syncedNoteId) {
     setSyncedNoteId(activeNoteId);

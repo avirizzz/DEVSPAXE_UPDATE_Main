@@ -1,16 +1,6 @@
-// The app agent: the student asks for something in the app ("make me a note
-// on heaps", "what should I review"), the model picks a tool, the tool runs
-// here, its result goes back, at most 4 tool runs a turn, then a reply.
-//
-// Every tool goes through executeTool: validated against the app's snapshot
-// (ids the model made up are turned away), and tools that change or remove
-// something wait for the student's OK (bus.requestConfirm). An OK re-checks
-// against a fresh snapshot first; if the target has gone the card expires and
-// nothing runs.
-//
-// A run is guarded by its own runId (bus.beginAgentRun), never by the note:
-// open_note switches notes mid-run. Stop, closing the panel, a new message or
-// another run end it; its answers are dropped and a fetch in flight aborted.
+// App agent: the model picks a tool, it runs here, and the result goes back (at most 4 tool runs a turn).
+// Tools that change or remove something wait for the student's OK, then re-check a fresh snapshot.
+// A run is guarded by its runId, not the note, because open_note switches notes mid-run.
 
 import {
   getTutorState, pushMessage, beginAgentRun, isAgentRun, setAgentStep, endAgentRun, requestConfirm,
@@ -57,7 +47,7 @@ const GENERIC_FAILURE = "The AI couldn't answer just now. Try again in a moment.
 const busyText = (sec) => `The AI is busy (free-tier limit). Try again in ${sec}s.`;
 const OFFLINE_CODES = new Set(['not_connected', 'offline']);
 
-// Tools whose result is something to read, so the local path says it too.
+// Tools whose result is something to read.
 const SPEAKS = new Set([
   'search_notes', 'related_notes', 'list_due', 'suggest_next', 'summarise_recent',
   'list_pinned', 'recent_notes', 'list_trash', 'find_duplicates', 'find_empty',
@@ -68,17 +58,15 @@ const str = (v) => (v == null ? '' : String(v));
 const ctxTitle = (t) => str(t || 'Untitled').slice(0, CTX_TITLE);
 const okId = (id) => id != null && ID.test(String(id));
 const timeOf = (v) => { const t = Date.parse(v); return Number.isFinite(t) ? t : null; };
-// A result's chips (a tool may give several), or null.
 const chipsOf = (r) => (Array.isArray(r?.chips) && r.chips.length ? r.chips : r?.chip ? [r.chip] : null);
 const chipMessage = (chips) => ({ role: 'tutor', kind: 'actions', chips, text: chips.map((c) => c.label).join('. '), source: 'local' });
-// What a result made (one or a list), for later tools in the run to resolve. Kept
-// out of `data` by the bulk tools so a long list never crowds what the model is sent.
+// What a result made, for later tools in the run to resolve. Kept out of `data` so long lists stay out of the model input.
 const createdOf = (r) => {
   const c = r?.created ?? r?.data?.created;
   return (Array.isArray(c) ? c : c ? [c] : []).filter(isObj);
 };
 
-// ── the snapshot the tools see ──
+// the snapshot the tools see
 
 function readSnapshot(app) {
   try {
@@ -90,8 +78,7 @@ function readSnapshot(app) {
   }
 }
 
-// What this run created may not be in the app's lists yet (they reload
-// asynchronously), so it is added to what the tools can resolve.
+// What this run created may not be in the app's lists yet (they reload asynchronously).
 function withCreated(snapshot, created) {
   if (!snapshot || !created?.length) return snapshot;
   const l = lists(snapshot);
@@ -131,18 +118,14 @@ export function buildAppContext(snapshot, viewHint) {
   };
 }
 
-// ── one tool, through the confirm gate ──
+// one tool, through the confirm gate
 
 const declinedResult = (reason) => ({ ok: false, declined: true, reason, summary: 'The user declined this action, so nothing was done.' });
 
 /**
- * Validate and run one tool call. Tools that need a confirm for these args
- * (needsConfirm) show a confirm card (taking the place of message `replaceId`
- * when given) and run only on an OK, after re-validating against a fresh
- * snapshot (which must still need, and get, that same OK). `local` marks a
- * call the student asked for directly (an intent), never one from the model.
- * Never throws.
- * → { ok, summary, chip?, data?, error?, declined?, expired?, confirmed?, carded? (a confirm card was shown) }
+ * Validate and run one tool call. Confirm-gated tools run only on an OK, after re-validating against a fresh snapshot.
+ * `local` marks a call the student asked for directly. Never throws.
+ * → { ok, summary, chip?, data?, error?, declined?, expired?, confirmed?, carded? }
  */
 export async function executeTool(name, args, opts = {}) {
   const { runId, getTutorApp, controller, cache = { created: [] }, now, waitForNote, api, replaceId, timeoutMs = CONFIRM_TIMEOUT_MS, local = false } = opts;
@@ -198,7 +181,7 @@ export function resultContent(r) {
   return text.slice(0, MAX_CONTENT);
 }
 
-// ── the conversation the model sees ──
+// the conversation the model sees
 
 const QUIET_KINDS = new Set(['divider', 'actions', 'confirm', 'choices']);
 function historyMessages(excludeId) {
@@ -231,13 +214,11 @@ function retrySec(res) {
   return Number.isFinite(n) && n > 0 ? n : DEFAULT_RETRY_SEC;
 }
 
-// ── a turn ──
+// a turn
 
 /**
- * Answer one message with the agent. deps: { askAgent, getTutorApp,
- * controller: { startQuiz }, now?, isConnected?() → Promise<boolean>, api,
- * userMessageId?, waitForNote?, confirmTimeoutMs? }.
- * → { ok, text?, toolRuns, stopped?, offline?, code? }. Never throws.
+ * Answer one message with the agent. Never throws.
+ * → { ok, text?, toolRuns, stopped?, offline?, code? }
  */
 export async function run(text, deps = {}) {
   const { askAgent, getTutorApp, controller, now = () => Date.now(), isConnected, api, userMessageId, waitForNote, confirmTimeoutMs } = deps;
@@ -348,18 +329,13 @@ export async function run(text, deps = {}) {
     endAgentRun(runId);
   }
 
-  // Without the AI: the list of what works.
   async function offline() {
     say(LOCAL_HELP_TEXT, { offline: true });
     return { ok: false, offline: true, toolRuns };
   }
 }
 
-/**
- * Run one tool the student asked for directly (a local intent or a choice),
- * through the same confirm gate. Shows the result chip, and for tools that
- * find or list something, the result as text. deps as for run().
- */
+/** Run one tool the student asked for directly, through the same confirm gate. */
 export async function runLocal({ tool: name, args } = {}, deps = {}) {
   const { getTutorApp, controller, now = () => Date.now(), api, waitForNote, confirmTimeoutMs } = deps;
   const runId = beginAgentRun();

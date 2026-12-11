@@ -1,6 +1,4 @@
-// CSV for the dataset block: parse (quotes, embedded commas/newlines,
-// comma / semicolon / tab), then profile each column the way pandas would
-// see it — type, missing values, spread, a small histogram.
+// CSV for the dataset block: parsing (quotes, embedded commas/newlines, comma/semicolon/tab delimiters) and per-column profiling.
 
 const MISSING = new Set(['', 'na', 'n/a', 'nan', 'null', 'none', '-', '?']);
 export const isMissing = (v) => v == null || MISSING.has(String(v).trim().toLowerCase());
@@ -95,7 +93,7 @@ export function profileColumns(header, rows) {
   });
 }
 
-// ── made-up sample data, so there's something to practise on straight away ──
+// Sample data
 
 function rng(seed) {
   let s = seed >>> 0;

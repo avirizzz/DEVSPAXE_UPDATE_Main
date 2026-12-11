@@ -1,5 +1,4 @@
-// Tutor reply guard: deterministic code rules, stripping, and the
-// guardReply flow (guard model, one regeneration, strip, fail-closed).
+// Tutor reply guard: code rules, stripping, and the guardReply flow.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { ruleCheck, stripCode, guardReply, PLACEHOLDER } = require('../tutor/guard');

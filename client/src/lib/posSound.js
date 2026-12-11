@@ -1,6 +1,4 @@
-// Sounds for the study till, made on the fly with Web Audio (no files):
-// key clicks, the scanner's beep, the printer's chatter, the paper tearing.
-// Muting is remembered per browser.
+// Sounds for the study till, made with Web Audio: key clicks, scanner beep, printer, paper tear. Mute is remembered per browser.
 
 import { keyPress } from './keySound';
 

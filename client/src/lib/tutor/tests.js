@@ -1,5 +1,4 @@
-// Failing-test pointer for the in-note tutor. Pure functions, no DOM/React.
-// It points at WHAT differs and asks a guiding question; it never produces a fix.
+// Failing-test pointer: says what differs and asks a guiding question, never a fix. Pure.
 
 // Same normalisation CodeBlock uses when it grades a test case.
 export const normalizeOutput = (s) => String(s ?? '').replace(/\r\n/g, '\n').split('\n').map((l) => l.trimEnd()).join('\n').trim();

@@ -109,8 +109,6 @@ export default function Dashboard({ session }) {
     await supabase.auth.signOut();
   };
 
-  // Subjects and notebooks used to be loaded by the sidebar; the shell owns
-  // them now so the axis bar and the home sheet read from one source.
   useEffect(() => {
     let cancelled = false;
     Promise.all([api.getSubjects(), api.getNotebooks()])
@@ -133,10 +131,7 @@ export default function Dashboard({ session }) {
   }, [notes, notebooks, notesTick]);
   const refreshNotes = useCallback(() => setNotesTick((t) => t + 1), []);
 
-  // Notes created, renamed, moved or deleted anywhere — another tab, another
-  // device, a collaborator — show up here (and on the graph) without a reload.
-  // Edits arrive many times a minute while someone types, so this waits for
-  // a quiet moment before re-reading the list.
+  // Pick up changes from other tabs, devices or collaborators without a reload; debounced because edits arrive many times a minute.
   useEffect(() => {
     let channel = null;
     let timer = null;
@@ -279,7 +274,7 @@ export default function Dashboard({ session }) {
     setViewMode('editor');
   }, []);
 
-  // ── note / notebook actions (navigator menus, note header, home) ──
+  // note / notebook actions (navigator menus, note header, home)
   const patchNote = useCallback((id, patch) => {
     setNotes((prev) => prev.map((n) => (n.id === id ? { ...n, ...patch } : n)));
     setAllNotes((prev) => prev.map((n) => (n.id === id ? { ...n, ...patch } : n)));
@@ -322,7 +317,7 @@ export default function Dashboard({ session }) {
   const openLocalGraph = useCallback((id) => { setGraphFocusId(id); setViewMode('graph'); }, []);
   const navigate = useCallback((mode) => { if (mode === 'graph') setGraphFocusId(null); setViewMode(mode); }, []);
 
-  // ---- Tutor: app-wide registration. Refs keep getSnapshot reading the latest state. ----
+  // Tutor: app-wide registration. Refs keep getSnapshot reading the latest state.
   const tutor = useTutorState();
   const reduceMotion = useReducedMotion();
   // the panel gets a moment to leave before its tree unmounts
@@ -386,7 +381,6 @@ export default function Dashboard({ session }) {
   }, []);
   const pinnedNotes = useMemo(() => allNotes.filter((n) => n.pinned), [allNotes]);
 
-  // Determine which view to show
   const renderMainView = () => {
     if (viewMode === 'graph') {
       return (

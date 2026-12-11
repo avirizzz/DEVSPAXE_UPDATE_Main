@@ -1,6 +1,4 @@
-// Tutor phase 2 in the controller: the hint ladder, the AI, modes, the
-// scripted debug, and saving into the note. The AI is faked through
-// __setControllerDeps; nothing here touches the network.
+// Tutor phase 2 in the controller: hint ladder, AI, modes, scripted debug, saving into the note. The AI is faked.
 import { test, describe, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import {

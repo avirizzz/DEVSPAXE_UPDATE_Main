@@ -2,17 +2,10 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ===========================================================================
-   DEVSPAXE — specimen world
-   One variable family (Recursive) carries every register:
-     MONO 0  → prose and display
-     MONO 1  → labels, metadata, code
-   Hierarchy comes from scale and weight. There are no cards, no shadows and
-   no gradients in this system; separation is a hairline or empty space.
-   =========================================================================== */
+/* DEVSPAXE design system: one variable font (Recursive); no cards, shadows or gradients, hierarchy from scale and weight. */
 
 :root {
-  /* Light — the printed specimen sheet */
+  /* Light */
   --paper: #fafaf8;
   --surface: #f0f0ee;
   --surface-sunk: #e8e8e5;
@@ -35,7 +28,7 @@
 }
 
 :root[data-theme='dark'] {
-  /* Night — the same specimen printed in negative */
+  /* Night */
   --paper: #0d0d0d;
   --surface: #161617;
   --surface-sunk: #1e1e20;
@@ -57,7 +50,7 @@
   color-scheme: dark;
 }
 
-/* The terminal dock is printed at night in both themes — the rail's black. */
+/* The terminal dock is dark in both themes. */
 .term-scope {
   --paper: #0d0d0d;
   --surface: #161617;
@@ -106,7 +99,7 @@ body {
   }
 }
 
-/* ── Type registers ─────────────────────────────────────────────────────── */
+/* Type registers */
 
 /* Mono register: labels, metadata, axis readouts, code. */
 .mono {
@@ -139,7 +132,7 @@ body {
 /* Reading register: long study prose. 65–75ch measure enforced at the block. */
 .prose-measure { max-width: 68ch; }
 
-/* ── Browser surfaces: these ship with the design, not with the browser ─── */
+/* Browser surfaces: these ship with the design, not with the browser */
 
 ::selection {
   background: var(--accent);
@@ -150,8 +143,7 @@ body {
 
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
-/* The thumb's inset is a transparent border, so it sits right on any surface
-   (paper, a menu, the terminal) instead of wearing a paper-coloured halo. */
+/* The thumb's inset is a transparent border, so it sits right on any surface (no paper-coloured halo). */
 ::-webkit-scrollbar-thumb {
   background-color: var(--divider-strong);
   background-clip: padding-box;
@@ -188,7 +180,7 @@ body {
 }
 .skip-link:focus { top: 8px; }
 
-/* ── Specimen primitives ────────────────────────────────────────────────── */
+/* Specimen primitives */
 
 /* The axis track: a real control, reused for density and for any scrubber. */
 .axis-track {
@@ -256,15 +248,12 @@ body {
 }
 .internal-link:hover { background: var(--accent-wash); }
 
-/* ── Continuous-document editor body ───────────────────────────────────
-   Tailwind's preflight strips list markers and heading sizes, so without
-   these the editor's bullet/numbered lists rendered as plain unmarked
-   lines and headings looked like body text. */
+/* Continuous-document editor body: Tailwind's preflight strips list markers and heading sizes, so restore them. */
 .note-prose .ProseMirror {
   outline: none;
   min-height: 240px;
   color: var(--ink);
-  font-size: 16px; /* 12pt — the font size box's default */
+  font-size: 16px; /* 12pt, the font size box's default */
   line-height: 1.7;
 }
 .note-prose .ProseMirror > * + * { margin-top: 0.6em; }
@@ -305,8 +294,7 @@ body {
 }
 :where(.note-prose .ProseMirror) pre code { background: none; border: 0; padding: 0; }
 
-/* Code inside ordinary sentences (editor/CodeWordsExtension.js): the same
-   type on its MONO axis, tinted by what it is. Hover a keyword for what it does. */
+/* Code inside ordinary sentences (editor/CodeWordsExtension.js): mono type tinted by kind. */
 :root {
   --cw-kw: var(--accent);
   --cw-type: #9a3412;
@@ -339,9 +327,7 @@ body {
 .note-prose .ProseMirror-dropcursor,
 .ProseMirror .ProseMirror-dropcursor { background-color: var(--accent); }
 
-/* ── Study receipts ──────────────────────────────────────────────────────
-   Thermal-paper slips: warm paper on both themes, zig-zag torn edges top
-   and bottom, monospace print. */
+/* Study receipts: thermal-paper slips with zig-zag torn edges and monospace print. */
 .receipt-paper {
   --zig: 7px;
   background: #f7f4ec;
@@ -437,10 +423,8 @@ body {
 /* The line the tutor is pointing at in a code block (Monaco line decoration). */
 .tutor-line { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 
-/* Tutor callouts — a tutor reply saved into the note (TutorCallout.js). The
-   label comes from data-label, so it's never editable or part of the text. */
+/* Tutor callouts: a tutor reply saved into the note (TutorCallout.js). The label comes from data-label, so it is never editable text. */
 .tutor-callout {
-  /* the panel's reply card, set in the note: hairline, sunk fill, accent on the leading edge */
   border: 1px solid var(--divider);
   border-left: 2px solid var(--accent);
   background: var(--surface);
@@ -451,7 +435,6 @@ body {
   content: attr(data-label);
   display: block;
   margin-bottom: 0.4rem;
-  /* the specimen's label voice (.label), in accent */
   font-variation-settings: 'MONO' 1, 'CASL' 0, 'slnt' 0, 'CRSV' 0;
   font-size: 11px;
   line-height: 1.4;
@@ -465,9 +448,7 @@ body {
 .note-prose .ProseMirror .tutor-callout > * + * { margin-top: 0.6em; }
 .note-prose .ProseMirror .tutor-callout.ProseMirror-selectednode { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/* ── Motion details ─────────────────────────────────────────────────────────
-   Small, single-purpose movements: transform and opacity only. `backwards`
-   (not `both`) so nothing keeps a transform once it has settled. */
+/* Motion details: transform and opacity only; `backwards` (not `both`) so nothing keeps a transform once settled. */
 @keyframes rise-in { from { opacity: 0; transform: translateY(8px); } }
 .reveal {
   animation: rise-in 0.5s cubic-bezier(0.2, 0, 0, 1) backwards;

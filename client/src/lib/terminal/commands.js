@@ -8,9 +8,7 @@ import { blockFiles, RUNNABLE_TYPES } from './blockFiles';
 import { currentNote, linkFile } from './bus';
 import { HOME } from './termFs';
 
-// The terminal's own commands, on top of the shell's (minish): languages,
-// docker, kubectl, act, an editor, coloured ls, curl… and `blocks`, which
-// brings the open note's code into the terminal.
+// The terminal's own commands, on top of the shell's (minish).
 
 // what minish itself knows, for Tab completion and `help`
 const SHELL_BUILTINS = 'echo printf pwd cd export unset true false set exit sleep seq date whoami hostname env printenv basename dirname cat ls mkdir touch rm cp mv head tail wc grep sort uniq tr read test sh bash which command type source eval shift sed awk cut tee find xargs ln id uname nproc arch realpath readlink expr exec chmod chown'.split(' ');

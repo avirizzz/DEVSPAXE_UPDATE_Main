@@ -19,15 +19,7 @@ function Btn({ onClick, active, title, label, children }) {
   );
 }
 
-/**
- * TextBlock.jsx's old per-block hover toolbar (H1/H2/H3/paragraph/bullet
- * + bold/italic/underline/code) had a natural home — it sat above a
- * single, bounded block. In a continuous document there's no single
- * block to hover; a BubbleMenu (appears on text selection) is Tiptap's
- * documented equivalent and covers the same operations, just triggered
- * by selecting text instead of hovering a block. See also EditorToolbar
- * for the always-on equivalent of the same FORMAT_ACTIONS list.
- */
+/** Selection BubbleMenu with the same FORMAT_ACTIONS as the always-on EditorToolbar. */
 export default function FormatToolbar({ editor }) {
   if (!editor) return null;
 

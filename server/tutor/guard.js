@@ -1,18 +1,12 @@
 // "Don't give the answer away" guard for tutor replies below level 6.
-//
-// Layering: deterministic rules run first and are authoritative — if they
-// flag a reply it is regenerated or stripped no matter what any model says.
-// The cheap guard model can only add a flag (catching prose solutions or
-// one-line code the rules miss); if it errors, rate-limits or answers
-// garbage we fall back to the rules alone. We never fail open to code.
+// Deterministic rules are authoritative. The guard model can only add flags; if it fails we use the rules alone, never failing open to code.
 const prompts = require('./prompts');
 
 const PLACEHOLDER = '[code removed: try writing this part yourself]';
 const PLACEHOLDER_RE = /\[code removed: try writing this part yourself\]/;
 const FENCE_RE = /```|~~~/;
 
-// Code keywords are lowercase, so matching case-sensitively keeps
-// sentence-initial prose ("For example…", "If the list…") out.
+// Code keywords are lowercase; case-sensitive matching keeps sentence-initial prose out.
 const KEYWORD_START = /^(?:def|class|function|for|while|if|elif|else|return|import|from|const|let|var|public|private|protected|static|int|void|char|bool|boolean|double|float|long|auto|struct|try|except|catch|finally|switch|case|break|continue|print|printf|console\.log|System\.out|#include|using|namespace|async|await|yield|lambda|fn|func|package|throw|raise|do|new|delete|template|typedef|enum)\b/;
 const CODE_PUNCT = /[(){}[\];=<>]|=>|->|::/;
 const LIST_ITEM = /^(?:[-*+•]|\d+[.)])\s/;
@@ -144,9 +138,7 @@ async function modelSaysGivesAway({ text, level, chatFn }) {
   }
 }
 
-// Lines the student wrote themselves (their selection, `ownCode`) give nothing
-// away when quoted back, so they come out before checking; so do code fences
-// left empty by that. Anything new in the reply is still checked.
+// The student's own lines (selection, `ownCode`) give nothing away when quoted, so they are removed first, along with fences left empty.
 function withoutOwnLines(text, ownCode) {
   if (typeof ownCode !== 'string' || !ownCode.trim()) return text;
   const mine = new Set(ownCode.split('\n').map((l) => l.trim()).filter(Boolean));

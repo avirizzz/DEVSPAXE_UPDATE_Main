@@ -1,9 +1,6 @@
 /* global loadPyodide, importScripts */
-// The terminal's Python (Pyodide — real CPython compiled to WebAssembly).
-// Unlike the notes' Python (pyodide.worker.js) it talks like a terminal
-// program: output streams as it's printed, input() waits for you to type
-// (the worker sleeps on a SharedArrayBuffer until the page hands it a line),
-// and Ctrl+C raises KeyboardInterrupt through Pyodide's interrupt buffer.
+// The terminal's Python (Pyodide). Unlike the notes' worker (pyodide.worker.js) it streams output and blocks input() on a SharedArrayBuffer until the page sends a line.
+// Ctrl+C raises KeyboardInterrupt through Pyodide's interrupt buffer.
 //
 // in:  { type: 'init', stdin: SAB|null, interrupt: SAB|null }
 //      { id, type: 'run', mode: 'file'|'code'|'module', target, argv, cwd, files: [[path, bytes]], stdinText }
@@ -176,7 +173,7 @@ function writeFiles(py, files = []) {
       py.FS.mkdirTree(path.slice(0, path.lastIndexOf('/')) || '/');
       py.FS.writeFile(path, bytes);
       sent.set(path, bytes);
-    } catch { /* odd name — skip */ }
+    } catch { /* odd name, skip */ }
   }
 }
 

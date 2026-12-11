@@ -9,17 +9,7 @@ import { getTypingPrefs } from '../../lib/typingPrefs';
 // Real keystrokes already click when typing sounds are on app-wide; don't click twice.
 const physicalClick = () => { if (!getTypingPrefs().sound) sound.key(); };
 
-/**
- * The till, worked like a shop counter:
- *  - every SCAN rings up a new line straight away — a note, or a whole
- *    notebook, from anywhere in the catalog; scan as many as you like
- *  - the keypad keys the minutes into the highlighted line (tap a line on
- *    the screen to pick it); WHAT says what exactly you did in it
- *  - type an item that isn't a note (ITEM, then Enter / ADD)
- *  - ABC opens an on-screen keyboard; your own keyboard types on the till too
- *  - PRINT feeds the receipt out; tear it off and it's done
- * Every key, scan, print and tear makes its sound (mute in the corner).
- */
+/** The till: scan notes into receipt lines, key in the minutes, then PRINT and tear off. Your keyboard works too; every key, scan and print makes a sound (mute in the corner). */
 
 const MAX_LINES = 15;
 const MAX_MINUTES = 720; // 12 hours on one line
@@ -300,7 +290,7 @@ export default function ReceiptRegister({ open, onClose, onPrinted, allNotes = [
             className="rounded-full bg-paper p-1.5 text-ink-soft shadow hover:text-ink disabled:opacity-40"><X size={16} /></button>
         </div>
 
-        {/* ── the terminal ── */}
+        {/* the terminal */}
         <div className="flex flex-col items-center">
           <div className="relative z-10 w-[310px] rounded-[22px] bg-gradient-to-b from-[#2e3036] to-[#1b1c20] p-3.5 shadow-[0_18px_40px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)]">
             <div className="mb-2 flex items-center justify-between px-1">
@@ -432,7 +422,7 @@ export default function ReceiptRegister({ open, onClose, onPrinted, allNotes = [
           )}
         </div>
 
-        {/* ── the catalog: scan notes, or whole notebooks ── */}
+        {/* the catalog: scan notes, or whole notebooks */}
         {phase === 'ready' && (
           <section aria-label="Catalog of your notes" className="flex max-h-[80vh] w-full max-w-[350px] flex-col overflow-hidden rounded-xl border border-divider bg-paper shadow-xl">
             <div className="border-b border-divider px-4 pb-3 pt-3.5">

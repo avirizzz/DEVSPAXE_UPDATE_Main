@@ -1,13 +1,5 @@
-// Copying a note, and how full each note is. Pure: the api is handed in
-// (api.js wires Supabase), so this module imports in Node.
-//
-// A note's body is its doc; every embed in it (code, image, diagram, ...)
-// points at its own row in `blocks` by attrs.blockId, and an image row's
-// content.path names a file in the note-images bucket. A copy clones every
-// row its doc embeds and gives each image its own file, so the two notes
-// never share a row or a file: deleting one (or its clean-up of unused rows)
-// can't take the other's with it. A legacy note (no doc yet) is all rows: each
-// is cloned, in order, and the copy builds its doc from them when opened.
+// Copying a note, and how full each note is. Pure: the api is injected so this imports in Node.
+// A copy clones every row the doc embeds and gives each image its own file, so the two notes never share a row or file.
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const EMBED = /Embed$/; // codeEmbed, imageEmbed, ... (legacyDoc.js EMBED_NODE_NAME)
@@ -52,14 +44,9 @@ export function imageCopyPath(noteId, fromPath, rand = Math.random) {
 }
 
 /**
- * Copy note `sourceId` into notebook `notebookId`, titled `title`.
- * deps: { getNoteMeta, getBlocks, getBlock, createNote, createBlock,
- * updateNoteDoc, deleteNote, copyImage(from, to), removeImages(paths) }.
- * → the new note's row. The copy is a fresh note: never public, pinned, in
- * review or shared. On any failure the half-made copy is taken away (its new
- * image files first, while the note still owns them, then the note, whose
- * rows go with it; never a delete-forever of anything else) and the error is
- * thrown.
+ * Copy note `sourceId` into `notebookId` as `title`.
+ * deps: { getNoteMeta, getBlocks, getBlock, createNote, createBlock, updateNoteDoc, deleteNote, copyImage(from, to), removeImages(paths) }.
+ * The copy is a fresh note (never public, pinned, in review or shared). On failure the partial copy is removed and the error thrown.
  */
 export async function copyNote(deps, sourceId, notebookId, title) {
   const src = await deps.getNoteMeta(sourceId);
@@ -109,10 +96,8 @@ export async function copyNote(deps, sourceId, notebookId, title) {
 }
 
 /**
- * How full each note is, worked out here from its doc and its rows (no text
- * leaves this function). docText turns a doc into plain text (api.docText).
- * → Map(noteId → { chars, embeds, hasBlocks }); chars leaves out a first line
- * that only repeats the title.
+ * How full each note is, from its doc and rows. docText turns a doc into plain text.
+ * → Map(noteId → { chars, embeds, hasBlocks }); chars skips a first line that only repeats the title.
  */
 export function noteFill(notes, blockRows, docText) {
   const withBlocks = new Set((Array.isArray(blockRows) ? blockRows : []).map((b) => String(b?.note_id)));

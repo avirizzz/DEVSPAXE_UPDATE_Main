@@ -1,10 +1,5 @@
-// Submitted code must not see the server's secrets or start in the server's
-// directory. Unit checks on sandbox/exec.js (env, argv, fail-closed cwd),
-// then end to end: a Python program run through /api/execute and /api/trace
-// on a server whose environment holds a canary GROQ_API_KEY. The Python
-// parts are skipped when this machine has no python3 (toolchain.js decides).
-// The SANDBOX_USER (sudo) path needs Linux + the Docker image; only its
-// argv is checked here.
+// Submitted code must not see server secrets or start in the server directory. Unit checks on sandbox/exec.js,
+// then end to end with a canary GROQ_API_KEY (Python parts skipped without python3). The sudo path needs Docker; only its argv is checked.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
@@ -21,7 +16,7 @@ const SECRET_KEYS = ['GROQ_API_KEY', 'SUPABASE_ANON_KEY', 'SUPABASE_URL', 'FRONT
 const hasPython = !!toolchain.tool('python');
 const H = { 'Content-Type': 'application/json', Authorization: 'Bearer test' };
 
-// ── Unit: sandbox/exec.js ───────────────────────────────────────────────────
+// Unit: sandbox/exec.js
 const parentEnv = { PATH: '/usr/bin:/bin', LANG: 'en_US.UTF-8', GROQ_API_KEY: CANARY, SUPABASE_ANON_KEY: CANARY };
 
 test('the child env is only PATH, locale, HOME and TMPDIR (= the job dir)', () => {
@@ -66,7 +61,7 @@ test('a job sees the scrubbed env and starts in its own dir (no python needed)',
   assert.equal(fs.existsSync(dir), false);
 });
 
-// ── End to end: the real server ─────────────────────────────────────────────
+// End to end
 let child;
 let API;
 

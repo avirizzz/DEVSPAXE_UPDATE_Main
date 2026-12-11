@@ -12,14 +12,8 @@ import {
 import { buildScene, sceneBounds, edgeGeometry, loopGeometry, arrowHead, segDist, clamp, f, LINE, HEAD, FONT } from './automatonGeometry';
 
 /**
- * State diagrams for theory of computation: DFA, NFA, pushdown automata and
- * Turing machines (the data and the maths are in lib/automata.js, the shapes
- * in ./automatonGeometry.js).
- *
- * Drawing works without picking a tool — double-click for a state, drag from
- * a state's dashed ring for an arrow, click a label to edit it — and the
- * toolbar has the same as explicit tools (Select, State, Transition, Eraser)
- * for anyone who'd rather draw that way. Labels are edited one symbol per box.
+ * State diagrams for theory of computation: DFA, NFA, PDA and Turing machines (data in lib/automata.js, shapes in ./automatonGeometry.js).
+ * Double-click adds a state, dragging from a state's ring draws an arrow, clicking a label edits it; toolbar tools are optional.
  */
 
 const GROUP_COLORS = ['#3b82f6', '#22c55e', '#f59e0b', '#a855f7', '#ec4899', '#14b8a6', '#ef4444', '#64748b'];
@@ -39,7 +33,7 @@ const TOOL_HINT = {
   erase: 'Click a state or an arrow to delete it',
 };
 
-// ─── Small pieces ────────────────────────────────────────────────────────────
+// Small pieces
 
 function Chip({ onClick, active, icon: Icon, children, tone, title }) {
   return (
@@ -253,16 +247,11 @@ function StatusLine({ g, kind, issues, open, setOpen, onPick }) {
   );
 }
 
-// ─── The label editor: one box per symbol ────────────────────────────────────
+// The label editor: one box per symbol
 
 const CELL_NAMES = { pda: ['read', 'pop', 'push'], tm: ['read', 'write', 'move'] };
 
-/**
- * Edits an arrow's moves as rows of boxes, one symbol each, but types like
- * one line: ← → cross between boxes at their edges, the separator you'd type
- * (`,` `/` `;`) jumps to the next box or row, Backspace in an empty box goes
- * back. Enter saves, Esc cancels, clicking away saves.
- */
+/** Edits an arrow's moves as rows of one-symbol boxes that type like one line: arrows cross boxes, a separator (, / ;) jumps on, Enter saves, Esc cancels. */
 function LabelEditor({ kind, notation, initial, focusLast, onDone }) {
   const finite = kind === 'dfa' || kind === 'nfa';
   const [rows, setRowsState] = useState(initial);
@@ -434,7 +423,7 @@ function LabelEditor({ kind, notation, initial, focusLast, onDone }) {
   );
 }
 
-// ─── The diagram ─────────────────────────────────────────────────────────────
+// The diagram
 
 export function AutomatonDiagram({ data, updateData }) {
   const { readOnly } = useDiagram();
@@ -499,7 +488,7 @@ export function AutomatonDiagram({ data, updateData }) {
   const g = checked?.g || compile(data);
   const badEdges = new Set((checked?.issues || []).filter((i) => i.edge && i.level === 'error').map((i) => i.edge));
 
-  // ── history: each entry restores exactly the keys it changed ──
+  // history: each entry restores exactly the keys it changed
   const syncHist = () => setHist({ past: history.current.past.length, future: history.current.future.length });
   const commit = (patch) => {
     const undo = Object.fromEntries(Object.keys(patch).map((k) => [k, data[k] ?? null]));
@@ -537,7 +526,7 @@ export function AutomatonDiagram({ data, updateData }) {
     syncHist();
   };
 
-  // ── pointer helpers ──
+  // pointer helpers
   const toSvg = (e) => {
     const m = svgRef.current?.getScreenCTM?.();
     if (!m) return { x: 0, y: 0 };
@@ -583,7 +572,7 @@ export function AutomatonDiagram({ data, updateData }) {
   };
   const loadExample = () => { commit(exampleFor(kind)); setSel(null); };
 
-  // ── editing ──
+  // editing
   const openStateEdit = (s) => setEdit({ type: 'state', id: s.id, value: s.name });
   const openEdgeEdit = (t, append = false) => {
     const rows = labelToRows(kind, t.label);
@@ -639,7 +628,7 @@ export function AutomatonDiagram({ data, updateData }) {
     focusCanvas();
   };
 
-  // ── actions on the selection ──
+  // actions on the selection
   const toggleStart = (id) => commit({ start: start === id ? null : id });
   const toggleFlag = (id, flag) => commit({
     states: states.map((s) => (s.id !== id ? s : { ...s, [flag]: !s[flag], ...(flag === 'accept' && !s.accept ? { reject: false } : {}), ...(flag === 'reject' && !s.reject ? { accept: false } : {}) })),
@@ -658,7 +647,7 @@ export function AutomatonDiagram({ data, updateData }) {
   const selState = sel?.type === 'state' ? byId[sel.id] : null;
   const selEdge = sel?.type === 'edge' ? transitions.find((t) => t.id === sel.id) : null;
 
-  // ── pointer handling ──
+  // pointer handling
   const downState = (e, s, zone) => {
     if (!editable || e.button !== 0) return;
     e.stopPropagation();
@@ -783,7 +772,7 @@ export function AutomatonDiagram({ data, updateData }) {
     }
   };
 
-  // ── right-click ──
+  // right-click
   const later = (fn) => () => setTimeout(fn, 0); // after the closing menu has handed focus back
   const stateMenu = (e, s) => {
     if (!editable) return;
@@ -832,7 +821,7 @@ export function AutomatonDiagram({ data, updateData }) {
     else if (it.edge) setSel({ type: 'edge', id: it.edge });
   };
 
-  // ── what each thing looks like ──
+  // what each thing looks like
   const active = new Set(run?.active || []);
   const taken = new Set(run?.taken || []);
   const fresh = new Set(run?.fresh || []);

@@ -1,10 +1,5 @@
-// Metadata + starting data for every diagram type. Pure data — no React —
-// so the simulator tests and the editor's slash command can use it too.
-//
-// Default data is real sample data, not placeholders: the old templates
-// stored their own labels as cell values ("TOP →" inside the stack,
-// "HEAD"/"NULL" as linked-list node values) and then the renderer drew
-// those labels again around them.
+// Metadata and starting data for every diagram type. Pure data, no React, so tests and the slash command can use it.
+// Defaults are real sample data; renderers draw the labels, they are not stored as cell values.
 
 import { EMPTY } from '../../lib/automata';
 

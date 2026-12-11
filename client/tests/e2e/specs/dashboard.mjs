@@ -16,7 +16,7 @@ await new Promise((r) => setTimeout(r, 1500));
 await page.goto(process.env.E2E_DASH + 'dash.html', { waitUntil: 'networkidle0' });
 await page.waitForSelector('h1');
 await wait(500);
-// ── home
+// home
 ok((await text('h1')).includes(', Avi.'), 'greeting heading: ' + await text('h1'));
 const desk = await text('section[aria-label=Study]');
 ok(/\b3\b\s*days in a row/.test(desk.replace(/\n/g, ' ')) && !desk.includes('estimated'), 'streak from real activity: ' + desk.split('\n').slice(0, 4).join(' | '));
@@ -99,7 +99,7 @@ await page.screenshot({ path: `${process.env.E2E_OUT}/graph-global.png` });
 // canvas click on a node: find via exposed test hook? hover the centre region and check hover text
 ok(errors.length === 0, 'no errors ' + errors.slice(0, 3).join(' | '));
 
-// ── without the database update
+// without the database update
 await page.goto(process.env.E2E_DASH + 'dash.html?nostudy', { waitUntil: 'networkidle0' });
 await page.waitForSelector('h1'); await wait(600);
 const desk2 = await text('section[aria-label=Study]');

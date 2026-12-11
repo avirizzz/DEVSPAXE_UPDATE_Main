@@ -1,8 +1,4 @@
-// Key-order-insensitive structural equality. Needed because Postgres jsonb
-// normalises object key order, so a doc that round-trips through the
-// database never compares equal to the editor's own JSON via
-// JSON.stringify — every realtime echo of our own save would look like a
-// remote change and clobber the cursor.
+// Key-order-insensitive deep equality: Postgres jsonb reorders keys, so JSON.stringify would see every echo of our own save as a remote change.
 export function deepEqual(a, b) {
   if (a === b) return true;
   if (a == null || b == null || typeof a !== 'object' || typeof b !== 'object') {

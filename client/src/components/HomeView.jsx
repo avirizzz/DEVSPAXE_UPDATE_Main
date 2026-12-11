@@ -9,18 +9,8 @@ import DailyChallenges from './DailyChallenges';
 import ReceiptRegister from './receipts/ReceiptRegister';
 import { getReceipts, receiptsSynced, totalMinutes, formatMinutes, onDisplay, tauntFor, DISPLAY_HOURS } from '../lib/receipts';
 
-/* ---------------------------------------------------------------------------
-   The home sheet is a specimen sheet — and a study desk.
-
-   The hero is still the student's own most recent thought, at display
-   scale. Around it: what keeps a study habit going — a streak and the last
-   eighteen weeks of work, the notes that are due for another look, a
-   one-line capture box, and pinned notes.
-
-   The subject grid uses the weight axis to do real work: a subject's name is
-   set heavier the more is actually in it, so workload is legible as
-   typographic weight rather than as another badge.
-   --------------------------------------------------------------------------- */
+/* The home sheet: the last note as the hero, streak and activity chart, review queue, capture box, pinned notes,
+   and a subject grid where name weight encodes volume. */
 
 function relativeTime(iso) {
   if (!iso) return '—';
@@ -54,7 +44,6 @@ const dayKey = (d) => api.localDay(d);
 function buildActivity(counts) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  // the chart ends with the current week (Sunday-first columns)
   const end = new Date(today);
   end.setDate(end.getDate() + (6 - end.getDay()));
   const start = new Date(end);
@@ -219,7 +208,6 @@ export default function HomeView({
   }, [activity, allNotes]);
 
   const pinned = allNotes.filter((n) => n.pinned);
-  // what goes on today's receipt: the notes you touched today
   const todayKey = dayKey(new Date());
   const touchedToday = allNotes.filter((n) => n.updated_at && dayKey(new Date(n.updated_at)) === todayKey);
   const loose = notebooks.filter((nb) => !nb.subject_id);
@@ -228,7 +216,6 @@ export default function HomeView({
   const totalNotes = allNotes.length;
   const notebookTitle = (id) => notebooks.find((nb) => nb.id === id)?.title;
 
-  // A subject opens right here, under the grid: its notebooks and their notes.
   const toggleSubject = (id) => {
     setOpenSubject((cur) => (cur === id ? null : id));
     if (id !== '~none') onSelectSubject?.(id);
@@ -252,7 +239,6 @@ export default function HomeView({
   };
 
   const panel = 'flex min-w-0 flex-col gap-4 p-6';
-  // how far through the day it is, for the small rule beside the date
   const clock = new Date();
   const dayFrac = (clock.getHours() * 60 + clock.getMinutes()) / 1440;
 
@@ -260,7 +246,7 @@ export default function HomeView({
     <motion.div layoutScroll className="flex-1 min-h-0 overflow-y-auto bg-paper">
       <div className="mx-auto w-full max-w-[1180px] px-6 py-10 sm:px-8 lg:px-12">
 
-        {/* ── Masthead ─────────────────────────────────────────────────── */}
+        {/* Masthead */}
         <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 pb-10">
           <div>
             <motion.p className="label flex items-center gap-3" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5, ease: EASE }}>
@@ -290,7 +276,7 @@ export default function HomeView({
           </motion.div>
         </header>
 
-        {/* ── Study desk: streak, review queue, capture ─────────────────── */}
+        {/* Study desk: streak, review queue, capture */}
         <motion.section {...rise(1)} aria-label="Study" className="hairline-grid grid grid-cols-1 border-t border-divider md:grid-cols-2 xl:grid-cols-3">
           <div className={`hairline-cell ${panel}`}>
             <div className="flex items-baseline justify-between gap-3">
@@ -307,7 +293,6 @@ export default function HomeView({
             </p>
             <ActivityChart cells={study.cells} estimated={estimated} />
             {(() => {
-              // this month, from the receipts you've printed
               const thisMonth = receipts.filter((r) => String(r.day).slice(0, 7) === todayKey.slice(0, 7));
               return (
                 <dl className="mt-2 grid grid-cols-2 gap-4 border-t border-divider pt-4">
@@ -398,7 +383,7 @@ export default function HomeView({
 
         <DailyChallenges subjects={subjects} notebooks={notebooks} onSelectNote={onSelectNote} onTreeChanged={onTreeChanged} />
 
-        {/* ── The resume plate: the hero is the student's own last thought ── */}
+        {/* The resume plate: the hero is the student's own last thought */}
         <motion.section {...rise(3)} aria-labelledby="resume-heading" className="mt-14 border-t border-divider pt-8">
           <h2 id="resume-heading" className="label mb-6">Pick up where you left off</h2>
 
@@ -469,7 +454,7 @@ export default function HomeView({
           )}
         </motion.section>
 
-        {/* ── Pinned: the notes you keep coming back to ──────────────────── */}
+        {/* Pinned: the notes you keep coming back to */}
         {pinned.length > 0 && (
           <motion.section {...rise(4)} aria-labelledby="pinned-heading" className="mt-14 border-t border-divider pt-8">
             <h2 id="pinned-heading" className="label mb-5 flex items-center gap-1.5"><Pin size={11} aria-hidden="true" /> Pinned</h2>
@@ -489,7 +474,7 @@ export default function HomeView({
           </motion.section>
         )}
 
-        {/* ── Subject grid: weight encodes volume ──────────────────────── */}
+        {/* Subject grid: weight encodes volume */}
         <motion.section {...rise(5)} aria-labelledby="subjects-heading" className="mt-14 border-t border-divider pt-8">
           <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
             <div>
@@ -667,7 +652,7 @@ export default function HomeView({
           </AnimatePresence>
         </motion.section>
 
-        {/* ── Recent: a specimen table, not a stack of cards ───────────── */}
+        {/* Recent: a specimen table, not a stack of cards */}
         {rest.length > 0 && (
           <motion.section {...rise(6)} aria-labelledby="recent-heading" className="mt-14 border-t border-divider pt-8">
             <h2 id="recent-heading" className="label mb-5">Recent</h2>

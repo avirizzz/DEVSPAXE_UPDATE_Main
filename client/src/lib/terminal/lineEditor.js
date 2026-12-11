@@ -1,8 +1,6 @@
 import { shellSyntaxError } from '../minish';
 
-// The line editor behind every prompt in the terminal — the shell's, Python's
-// ">>> ", `read`, input(): cursor keys, history, Ctrl+A/E/U/K/W/L, word jumps,
-// Tab completion, and lines that wrap past the edge of the screen.
+// The line editor behind every terminal prompt: cursor keys, history, Ctrl shortcuts, word jumps, Tab completion, wrapping.
 //
 // term: { write(s), flushed() → Promise, cursorX() → column, cols() }
 // readLine(prompt, opts) → Promise<string | null (Ctrl+D) | false (Ctrl+C)>
@@ -20,7 +18,7 @@ const KEYS = {
   '\x1b\x7f': 'killWordLeft', '\x1bd': 'killWordRight',
 };
 
-/** Is this shell text unfinished — an open quote, `do` without `done`, a trailing `|`? */
+/** Is this shell text unfinished: an open quote, `do` without `done`, a trailing `|`? */
 export function isIncomplete(text) {
   if (/\\$/.test(text)) return true;
   let q = null;

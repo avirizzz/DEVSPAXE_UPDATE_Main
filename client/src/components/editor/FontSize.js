@@ -1,10 +1,6 @@
 import { Extension } from '@tiptap/core';
 
-/**
- * Word-style font sizes, in points. Stored as a `fontSize` attribute on the
- * textStyle mark ("14pt"), so it travels with the text through copy/paste
- * and round-trips through HTML (pasting from Word keeps its sizes too).
- */
+/** Word-style font sizes in points, stored as a `fontSize` attr on the textStyle mark ("14pt") so they survive copy/paste and HTML round trips. */
 
 // Word's own dropdown list.
 export const FONT_SIZE_PRESETS = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72];
@@ -44,12 +40,7 @@ export function stepFontSize(pt, dir) {
   return clampFontSize(prev ?? pt - 1);
 }
 
-/**
- * The size(s) of the text under the selection, in points: the mark's size
- * where one is set, otherwise whatever the block renders at (a heading's
- * size, the body size…) read from the DOM. One value → that size; several
- * → null, which the toolbar shows as blank like Word does.
- */
+/** Size(s) in points of the selected text: the mark's size, else the rendered size from the DOM. One value → that size; several → null (blank in the toolbar). */
 export function selectionFontSize(editor) {
   const { state, view } = editor;
   const { from, to, empty } = state.selection;

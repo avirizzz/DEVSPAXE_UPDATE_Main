@@ -3,13 +3,7 @@ import { X, Volume2, VolumeX } from 'lucide-react';
 import { useTypingPrefs, setTypingPrefs, getTypingPrefs } from '../lib/typingPrefs';
 import { keyDown, keyUp } from '../lib/keySound';
 
-/**
- * Typing feedback for the whole app:
- *  - mechanical keyboard sounds as you type (if turned on)
- *  - a small pop-up keyboard whose keycaps press down as you type (if turned on)
- * Both are switched from the editor rail or Settings; the pop-up can be
- * dragged anywhere and remembers where you left it.
- */
+/** Optional typing sounds and a draggable pop-up keyboard, switched from the editor rail or Settings. */
 
 // A compact 60% layout. [code, label, width in key units, colour]
 const LAYOUT = [

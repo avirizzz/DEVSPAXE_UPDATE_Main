@@ -1,14 +1,8 @@
 import { HOME } from './termFs';
 import { unifiedHunks, ansiPaint } from './textDiff';
 
-// `git` in the terminal: isomorphic-git (git in JavaScript) working on the
-// terminal's own files, so init / add / commit / log / status / diff /
-// branch / checkout / merge … really happen, in a real .git folder.
-// What needs a server — clone, push, pull, fetch — can't from a browser tab.
-//
-// isomorphic-git decides whether a file changed from its size and modified
-// time. The terminal's files don't keep times, so the "time" given here is a
-// hash of the contents: any edit changes it.
+// `git` in the terminal via isomorphic-git on the terminal's own files. Clone, push, pull and fetch need a server and are unavailable.
+// isomorphic-git detects changes by size and mtime; files here have no mtimes, so a hash of the contents is used as the time.
 
 let lib = null;
 async function loadGit() {
@@ -397,7 +391,7 @@ export function makeGitCommand(api) {
         }
         const branches = await g.listBranches({ fs, dir });
         if (!branches.includes(name)) {
-          // `git checkout file` — the old way of restoring a file
+          // `git checkout file`: the old way of restoring a file
           if (cmd === 'checkout' && (await tfs.fs.stat(tfs.host(ctx.abs(name))).catch(() => null)) && headOid) { await g.checkout({ fs, dir, ref: branch, filepaths: pathsArg([name]), force: true, cache }); return done(); }
           err(`error: pathspec '${name}' did not match any file(s) known to git${cmd === 'switch' ? `\nhint: to create it: git switch -c ${name}` : ''}\n`);
           return 1;

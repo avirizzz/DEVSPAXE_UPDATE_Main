@@ -1,7 +1,4 @@
-// Dockerfiles for the Docker block: parse, check against good practice (each
-// check passes or fails, like a test suite), split into stages and layers, and
-// simulate `docker build` with Docker's layer cache — so "why did changing one
-// line rebuild everything after it?" can be seen, not just read about.
+// Dockerfiles for the Docker block: parse, check against good practice, split into stages and layers, and simulate the build cache.
 
 const INSTRUCTIONS = new Set(['FROM', 'RUN', 'CMD', 'LABEL', 'MAINTAINER', 'EXPOSE', 'ENV', 'ADD', 'COPY', 'ENTRYPOINT', 'VOLUME', 'USER', 'WORKDIR', 'ARG', 'ONBUILD', 'STOPSIGNAL', 'HEALTHCHECK', 'SHELL']);
 const LAYER = new Set(['RUN', 'COPY', 'ADD']);
@@ -54,10 +51,7 @@ const imageTag = (image) => {
   return last.includes(':') ? last.split(':').pop() : null;
 };
 
-/**
- * Checks, each { id, level: 'error'|'warning'|'tip', ok, title, detail, line }.
- * Every check is listed — passing ones too — so it reads like a test run.
- */
+/** Checks, each { id, level: 'error'|'warning'|'tip', ok, title, detail, line }. Passing checks are listed too. */
 export function checkDockerfile(text, { hasDockerignore = false } = {}) {
   const ins = parseDockerfile(text);
   const checks = [];
@@ -125,13 +119,11 @@ export function checkDockerfile(text, { hasDockerignore = false } = {}) {
   const port = final.find((i) => i.instr === 'EXPOSE')?.args.split(/[\s/]/)[0];
   check('healthcheck', 'tip', health || !port, 'Has a HEALTHCHECK', `Optional: HEALTHCHECK CMD wget -qO- http://localhost:${port}/ || exit 1 lets Docker know when the app is actually ready, not just started.`, null);
 
-  // A snippet (no FROM) or a tiny file is someone trying one small thing:
-  // checks about a whole, shippable image don't apply yet, or are just tips.
+  // A snippet (no FROM) or tiny file is a small experiment: whole-image checks are skipped or demoted to tips.
   const snippet = !firstReal || firstReal.instr !== 'FROM';
   const small = ins.length <= 4;
   const WHOLE_IMAGE = new Set(['from-first', 'pin-base', 'slim-base', 'non-root', 'has-cmd', 'dockerignore', 'healthcheck', 'exec-form']);
-  // Most errors are bad practice that still builds (a secret in ENV builds fine — that's the problem).
-  // Only these make `docker build` itself stop, so only these keep Run from running.
+  // Only errors that make `docker build` itself stop keep Run from running.
   const BREAKS_BUILD = new Set(['known', 'stage-ref', 'expose']);
   const scaled = checks
     .filter((k) => !(snippet && WHOLE_IMAGE.has(k.id)))
@@ -140,7 +132,7 @@ export function checkDockerfile(text, { hasDockerignore = false } = {}) {
   return { instructions: ins, checks: scaled, snippet };
 }
 
-// ── layers and the build cache ───────────────────────────────────────────────
+// Layers and the build cache
 
 function estimateSeconds(ins) {
   const a = ins.args;
@@ -171,8 +163,8 @@ function estimateMB(ins) {
 }
 
 /**
- * What `docker build` does now, given the previous build's cache.
- * changed: { code: true, deps: true } — pretend source files / package files changed since last time.
+ * Simulates `docker build` given the previous build's cache.
+ * changed: { code, deps } pretends source / package files changed.
  * → { steps: [{ line, label, cached, seconds, mb, layer }], seconds, mb, cacheKeys }
  */
 export function simulateBuild(text, previousKeys = null, changed = {}) {

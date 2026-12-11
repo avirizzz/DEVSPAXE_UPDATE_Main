@@ -1,19 +1,13 @@
-// The tools the app agent can use: find, create, organise, study. Each is
+// Tools the app agent can use: find, create, organise, study. Each is
 // { name, group, confirm, validate(args, snapshot, opts), preview?(args, snapshot), run(args, ctx) }.
-// confirm is true, false, or a function of the validated args (needsConfirm);
-// opts.local is true for a call the student asked for directly (an intent).
+// confirm is true, false, or a function of the validated args; opts.local marks a call the student asked for directly.
+// validate resolves every id against the snapshot, so ids the model made up are rejected before anything runs.
+// run never throws: it resolves to { ok, summary (≤300 chars, sent to the model), chip? | chips?, data?, created? }.
+// data and summary carry ids and titles only, never note text; created is not sent back.
+// ctx = { api, actions, snapshot, controller, cache, now?, waitForNote? }, injected so this module imports in Node.
 //
-// validate resolves every id against the app's snapshot, so an id the model
-// made up is turned away before anything runs. run never throws: it resolves
-// to { ok, summary (≤300 chars, sent back to the model), chip? | chips?, data?,
-// created? }. data and summary carry ids and titles only, never a note's text;
-// created (what it made, for later tools in the run) is not sent back.
-// ctx = { api, actions, snapshot, controller, cache, now?, waitForNote? }; the
-// api and actions are handed in, so this module imports in Node.
-//
-// Snapshot: { view, activeNoteId, subjects: [{ id, title }], notebooks: [{ id,
-// title, subjectId }], notes: [{ id, title, notebookId, pinned, review_at,
-// review_step, updated_at? }], features }.
+// Snapshot: { view, activeNoteId, subjects: [{ id, title }], notebooks: [{ id, title, subjectId }],
+// notes: [{ id, title, notebookId, pinned, review_at, review_step, updated_at? }], features }.
 
 import { waitForNote as busWaitForNote } from './bus';
 import { norm, editDistance, matchTitle } from './text';
@@ -30,7 +24,7 @@ const EXCERPT_TOTAL = 1500; // what's sent back is clipped to 2000 chars
 export const VIEWS = Object.freeze(['home', 'graph', 'settings', 'trash']);
 const KINDS = ['note', 'notebook', 'subject'];
 
-// ── helpers ──
+// helpers
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -122,7 +116,7 @@ function dueLists(snap, now) {
 const brief = (n) => ({ id: n.id, title: n.title ?? 'Untitled', notebookId: n.notebookId ?? null, ...(n.review_at != null && { review_at: n.review_at }) });
 const titles = (list) => list.map((n) => q(n.title)).join(', ');
 
-// ── the tools ──
+// the tools
 
 const tools = [];
 const tool = (t) => { tools.push(Object.freeze(t)); };
@@ -508,13 +502,9 @@ tool({
   },
 });
 
-// ── organising: lists, bulk moves and copies, the trash ──
-//
-// Every id is checked against the snapshot (the trash, which it does not
-// hold, is checked against api.getTrash). What goes back is ids and titles,
-// never a note's text. Moving more than one thing, moving a notebook, and
-// making a container by moving things all wait for the student's OK, with
-// every item listed. Nothing here deletes.
+// organising: lists, bulk moves and copies, the trash
+// Ids are checked against the snapshot (the trash against api.getTrash). Moving several things, moving a notebook, and
+// making a container by moving things all wait for the student's OK. Nothing here deletes.
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_IDS = 20; // what the server lets the model send
@@ -1025,7 +1015,7 @@ tool({
   },
 });
 
-// ── the registry ──
+// the registry
 
 export const TOOLS = Object.freeze(Object.fromEntries(tools.map((t) => [t.name, t])));
 export const TOOL_NAMES = Object.freeze(tools.map((t) => t.name));

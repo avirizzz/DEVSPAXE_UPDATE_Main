@@ -2,15 +2,8 @@ import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 
 /**
- * If the document's last top-level node can't hold a text cursor (every
- * embed type is a leaf node — no content model at all), there's nowhere
- * for the selection to go past it: clicking at the end lands a
- * NodeSelection on the embed instead of a text cursor, and the next
- * keystroke replaces the embed instead of adding text after it. This
- * keeps the doc always ending in a real text block, self-healing on
- * every load (including notes the migration script produced before this
- * existed, whose doc could legitimately end in an embed) — no need to
- * re-run the migration for notes already affected.
+ * Keeps the doc ending in a text block. Embeds are leaf nodes, so a doc ending in one has no place for a text cursor
+ * (a click selects the embed and the next keystroke replaces it); this heals it on every load.
  */
 export const TrailingParagraph = Extension.create({
   name: 'trailingParagraph',

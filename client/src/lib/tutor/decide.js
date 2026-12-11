@@ -1,21 +1,10 @@
-// The tutor's decision layer, shaped like a decision model (state + one typed
-// question in, a typed answer + confidence out) so the engines behind it can
-// change without touching the code that asks. Today the engines are local:
-// hand-written rules and keyword scoring. A Groq call (or a real decision
-// model) slots in later as one more engine at the end of the list.
+// Decision layer: state + one typed question in, a typed answer + confidence out, so engines can change without touching callers.
 //
 // question: { id, type: 'choice' | 'boolean' | 'score', options?: string[] }
-// engine:   { name, answer(state, question) → null | { value, confidence, why? } }
-//           (may return a promise)
+// engine:   { name, answer(state, question) → null | { value, confidence, why? } } (may return a promise)
 //
-// Engines run cheapest first. The first answer at or above `threshold` wins;
-// if none is confident, the best one is returned with `confident: false`, so
-// the caller can decide whether to act on it or escalate.
-//
-// `timeoutMs` (optional, per call) is how long each async engine gets. One
-// that takes longer counts as "no answer" and the next engine has its turn.
-// Left out, zero, negative or not a finite number means wait as long as it
-// takes. Engines that answer synchronously are never timed.
+// Engines run cheapest first; the first answer at or above `threshold` wins, else the best is returned with `confident: false`.
+// `timeoutMs` is how long each async engine gets; a slower one counts as no answer. Zero, negative or non-finite waits indefinitely. Sync engines are never timed.
 
 export async function decide(state, question, engines, { threshold = 0.6, timeoutMs } = {}) {
   let best = null;
@@ -41,9 +30,7 @@ const clamp = (n) => Math.max(0, Math.min(1, Number(n) || 0));
 
 const MAX_TIMER_MS = 2 ** 31 - 1; // setTimeout fires at once for anything longer
 
-// Race a pending answer against a timer that resolves to null (= no answer).
-// The engine's promise stays in the race after the timer wins, so a rejection
-// that arrives late is still handled; its result is simply ignored.
+// Race a pending answer against a timer that resolves to null. The engine promise stays in the race so a late rejection is still handled.
 function withTimeout(result, ms) {
   if (!Number.isFinite(ms) || ms <= 0 || typeof result?.then !== 'function') return result;
   let timer;
@@ -96,10 +83,7 @@ export function keywordEngine(keywords, { field = 'text' } = {}) {
   };
 }
 
-// A /g or /y RegExp remembers where its last match ended (lastIndex) and
-// starts the next test() from there, so the same phrase would hit on one call
-// and miss on the next. Always search from the start, and leave it at the
-// start for whoever else holds the same RegExp.
+// A /g or /y RegExp keeps lastIndex between test() calls, so always search from the start and reset it afterwards.
 function hits(phrase, text) {
   if (!(phrase instanceof RegExp)) return text.includes(phrase);
   if (!phrase.global && !phrase.sticky) return phrase.test(text);

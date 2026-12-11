@@ -1,13 +1,6 @@
 #!/bin/bash
-# DEVSPAXE local launcher — starts the server + client, waits until both
-# are actually ready, then opens the browser. Safe to run (or double-click
-# via Start DEVSPAXE.app) more than once: if it's already running, this
-# just opens the browser again instead of spawning a second copy.
-#
-# Meant to be run either directly from a terminal or via an Automator
-# "Run Shell Script" app (which runs with a minimal PATH that doesn't
-# include nvm-managed Node) — hence sourcing nvm explicitly below instead
-# of assuming `node`/`npm`/`npx` are already reachable.
+# DEVSPAXE local launcher: starts server and client, waits until both are ready, opens the browser.
+# Safe to run twice (just reopens the browser). Sources nvm explicitly because Automator runs with a minimal PATH.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOG_DIR="$SCRIPT_DIR/logs"
@@ -16,7 +9,7 @@ LOG_FILE="$LOG_DIR/start.log"
 
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" >> "$LOG_FILE"; }
 
-# --- make sure Node is actually reachable --------------------------------
+# Node reachable?
 export NVM_DIR="$HOME/.nvm"
 if [ -s "$NVM_DIR/nvm.sh" ]; then
   # shellcheck source=/dev/null
@@ -32,7 +25,7 @@ CLIENT_ENV="$SCRIPT_DIR/client/.env"
 SERVER_ENV="$SCRIPT_DIR/server/.env"
 CLIENT_PORT=5173
 
-# --- env validation -------------------------------------------------------
+# Env validation
 if [ ! -f "$CLIENT_ENV" ]; then
   log "ERROR: $CLIENT_ENV is missing. Create it with VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY / VITE_API_URL before starting."
   exit 1
@@ -43,8 +36,7 @@ if [ ! -f "$SERVER_ENV" ]; then
 fi
 
 get_env_value() {
-  # $1 = file, $2 = key. Last match wins (matches how a shell would read
-  # a repeated key), strips surrounding quotes/whitespace.
+# $1 = file, $2 = key. Last match wins; strips quotes and whitespace.
   grep -E "^$2=" "$1" | tail -1 | cut -d'=' -f2- | tr -d '"'"'"' \r'
 }
 
@@ -68,8 +60,7 @@ if [ -n "$MISSING" ]; then
   exit 1
 fi
 
-# Catch the exact "Failed to fetch" bug from earlier this session: the
-# client pointed at a port nothing was listening on.
+# Catch a client pointed at a port nothing is listening on ("Failed to fetch").
 VITE_API_PORT=$(echo "$VITE_API_URL" | sed -E 's#^https?://[^:/]+:?([0-9]*).*#\1#')
 VITE_API_PORT="${VITE_API_PORT:-80}"
 if [ "$VITE_API_PORT" != "$SERVER_PORT" ]; then
@@ -79,7 +70,7 @@ fi
 
 log "Env check passed. Server port=$SERVER_PORT, client port=$CLIENT_PORT."
 
-# --- already running? ------------------------------------------------------
+# Already running?
 if curl -s -o /dev/null -w "%{http_code}" "http://localhost:$SERVER_PORT/api/health" 2>/dev/null | grep -q "200"; then
   log "Already running — opening browser without starting new processes."
   open "http://localhost:$CLIENT_PORT"
@@ -91,7 +82,7 @@ if lsof -ti ":$SERVER_PORT" >/dev/null 2>&1 || lsof -ti ":$CLIENT_PORT" >/dev/nu
   exit 1
 fi
 
-# --- start -------------------------------------------------------------
+# Start
 log "Starting server..."
 cd "$SCRIPT_DIR/server"
 nohup npx nodemon index.js >> "$LOG_DIR/server.log" 2>&1 &
@@ -104,7 +95,7 @@ disown
 
 cd "$SCRIPT_DIR"
 
-# --- wait for both to be ready -------------------------------------------
+# Wait for both to be ready
 log "Waiting for server and client to become ready..."
 READY=0
 for _ in $(seq 1 40); do

@@ -1,12 +1,6 @@
 import { Node, mergeAttributes } from '@tiptap/core';
 
-/**
- * Schema only — no NodeView, no React import. Used both by the live
- * editor (InternalLinkNode.js extends this with a NodeView) and by the
- * one-time migration script (scripts/migrate-notes-to-doc.mjs), which
- * runs in plain Node and must stay free of JSX/React so it doesn't need
- * a build step to execute.
- */
+/** Schema only (no NodeView or React) so the migration script can import it in plain Node. */
 export const InternalLinkSchema = Node.create({
   name: 'internalLink',
   group: 'inline',

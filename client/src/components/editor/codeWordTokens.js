@@ -1,17 +1,8 @@
-// Finds the code inside ordinary sentences — `if`, `this.next`, `arr[i]`,
-// `printf()`, `List<String>`, `#include <iostream>` — so notes about a
-// programming language read with the code standing out.
-//
-// Keywords that are also English words (if, for, while, class) are marked
-// whenever they're written in lowercase — mode 'all', the default. Mode
-// 'smart' marks them only when the sentence is clearly talking code ("for
-// loop", "if-else", "if (x > 0)", "while n != 0", "the `if` keyword"), for
-// notes where "for example" lighting up gets in the way. Either way the
-// student's own lists win: `always` words are marked wherever they appear
-// (any case, multi-word phrases too), `never` words are left alone.
-//
+// Finds code inside ordinary sentences (`if`, `arr[i]`, `printf()`, `List<String>`) so notes about programming read with the code standing out.
+// Mode 'all' marks lowercase English-word keywords (if, for, while) anywhere; 'smart' only when the sentence is clearly about code.
+// The student's `always` words are marked everywhere, `never` words are skipped.
 // findCodeWords(text, { mode, always, never }) → [{ from, to, kind, tip? }], non-overlapping, sorted.
-// kinds: kw (keyword) · type · fn (call) · member (names, fields, indexes) · lit · op · custom (your words)
+// kinds: kw · type · fn · member · lit · op · custom
 
 const TIPS = {
   if: 'if — runs a block only when its condition is true',

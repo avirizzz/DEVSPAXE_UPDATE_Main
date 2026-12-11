@@ -1,11 +1,5 @@
-// One-off build helper: asks the app's Groq model which pattern each Daily
-// Challenge DSA problem belongs to, and caches the answers in
-// client/scripts/dsa_patterns.json (read by client/scripts/build_challenges.py).
-//
-//   cd server && node scripts/classify-challenges.js     (then rerun the .py)
-//
-// Uses GROQ_API_KEY from server/.env via dotenv; the key is never printed.
-// Already-classified ids are skipped, so it can be rerun after a rate limit.
+// One-off helper: asks Groq which pattern each Daily Challenge problem fits and caches it in client/scripts/dsa_patterns.json
+// (read by build_challenges.py). Run: cd server && node scripts/classify-challenges.js. Already-classified ids are skipped.
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
 const fs = require('fs');
 const path = require('path');

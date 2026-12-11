@@ -4,14 +4,11 @@ import { EditableCell, ToolButton, Toolbar, Legend, Footnote, Stage } from './co
 import { TONE } from './tones';
 import { routeStats, MUD_COST } from '../../lib/simulator';
 
-// rows × cols grid with every row its own array (the old default used
-// Array(rows).fill(Array(cols)) — every row the same array object).
+// rows × cols grid, each row its own array.
 const normalizeCells = (cells, rows, cols) =>
   Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => cells?.[r]?.[c] ?? ''));
 
-// ---------------------------------------------------------------------------
 // MATRIX
-// ---------------------------------------------------------------------------
 export function MatrixDiagram({ data, updateData }) {
   const rows = Math.max(1, data.rows ?? data.cells?.length ?? 3);
   const cols = Math.max(1, data.cols ?? data.cells?.[0]?.length ?? 3);
@@ -54,9 +51,7 @@ export function MatrixDiagram({ data, updateData }) {
   );
 }
 
-// ---------------------------------------------------------------------------
 // DP TABLE
-// ---------------------------------------------------------------------------
 export function DPTableDiagram({ data, updateData }) {
   const { readOnly } = useDiagram();
   const markerId = useId().replace(/:/g, '');
@@ -163,9 +158,7 @@ export function DPTableDiagram({ data, updateData }) {
   );
 }
 
-// ---------------------------------------------------------------------------
 // GRID PATHFINDING
-// ---------------------------------------------------------------------------
 const key = (p) => `${p.r},${p.c}`;
 const same = (a, b) => !!a && !!b && a.r === b.r && a.c === b.c;
 const inBounds = (p, rows, cols) => p && p.r >= 0 && p.c >= 0 && p.r < rows && p.c < cols;
@@ -192,8 +185,7 @@ export function PathfindingDiagram({ data, updateData }) {
   const cols = Math.max(1, data.cols ?? 8);
   const diagonal = !!data.diagonal;
   const [paint, setPaint] = useState('wall');
-  // While dragging, every cell gets the same action the first cell got —
-  // the old toggle-per-cell meant dragging over existing walls erased them.
+  // While dragging, every cell gets the action the first cell got, so dragging over walls doesn't erase them.
   const dragRef = useRef(null);
   // The route being drawn, kept here so fast drags (several cells between
   // renders) always extend the latest version.

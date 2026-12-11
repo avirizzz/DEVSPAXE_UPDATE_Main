@@ -1,10 +1,6 @@
 import { Download } from 'lucide-react';
 
-/**
- * What in-browser Python hands back besides text: matplotlib figures, pandas
- * tables (from display(df) or a DataFrame on the last line), and the value
- * of the last line, notebook style.
- */
+/** Rich output from in-browser Python: matplotlib figures, pandas tables and the last-line value. */
 function Table({ table }) {
   const { columns, index, rows, shape } = table;
   const fmt = (v) => (v === null || v === undefined ? <span className="text-ink-muted">NaN</span> : typeof v === 'number' && !Number.isInteger(v) ? Number(v.toPrecision(6)) : String(v));
