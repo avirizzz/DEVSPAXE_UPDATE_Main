@@ -3,220 +3,191 @@
   <img src="transplogo.png" alt="DEVSPAXE Logo" width="220" />
 
   # DEVSPAXE
-  **The Next-Generation Interactive Workspace & Polyglot IDE for Developers**
+  **A study workspace where notes, runnable code and algorithm diagrams live in one document**
 
-  [![React](https://img.shields.io/badge/React-19.x-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://reactjs.org/)
-  [![Vite](https://img.shields.io/badge/Vite-8.x-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev/)
-  [![Node.js](https://img.shields.io/badge/Node.js-20.x-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
-  [![Docker](https://img.shields.io/badge/Docker-Containerized-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
-  [![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com/)
-  [![License](https://img.shields.io/badge/License-Proprietary-red.svg?style=for-the-badge)](LICENSE)
+  [![CI](https://github.com/avirizzz/DEVSPAXE_UPDATE_Testing/actions/workflows/ci.yml/badge.svg)](https://github.com/avirizzz/DEVSPAXE_UPDATE_Testing/actions/workflows/ci.yml)
+  [![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
+  [![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite&logoColor=white)](https://vitejs.dev/)
+  [![Node.js](https://img.shields.io/badge/Node.js-22+-339933?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+  [![Supabase](https://img.shields.io/badge/Supabase-Postgres-3ECF8E?style=flat-square&logo=supabase&logoColor=white)](https://supabase.com/)
+  [![License](https://img.shields.io/badge/License-Proprietary-red.svg?style=flat-square)](LICENSE)
 
-  *Combine rich block-based notes, interactive data structure visualizers, linked HTML/CSS sandboxes, and secure multi-language code execution in a single unified workspace.*
-
-  [Features](#-key-features) • [Architecture](#-system-architecture) • [Tech Stack](#-tech-stack) • [Getting Started](#-getting-started) • [Deployment](#-deployment-guide) • [Security](#-security--sandboxing)
+  [Features](#features) • [Architecture](#architecture) • [Getting started](#getting-started) • [Testing](#testing) • [Security](#security) • [Known limitations](#known-limitations)
 
 </div>
 
 ---
 
-## 🌟 Overview
+## Overview
 
-**DEVSPAXE** is an all-in-one developer notebook, polyglot playground, and algorithm visualization environment. Designed for computer science students, software engineers, and technical educators, DEVSPAXE bridges the gap between theoretical note-taking and hands-on code execution.
+DEVSPAXE is a study workspace for computer-science students. A note is a stack of blocks (rich text, code, diagrams, pseudocode, images, web projects), so a student working through an algorithm can explain it, run it and visualise it on the same page.
 
-Whether you're compiling **C++17**, running **Python 3**, testing **Java 17** single-file scripts, live-previewing **HTML/CSS**, or writing **pseudocode alongside animated data structures**, DEVSPAXE processes your code safely and instantly.
+Notes are organised as **Subject → Notebook → Note**, with `[[links]]` between notes and a graph view of those links.
 
----
+## Features
 
-## ⚡ Key Features
+### Running code
+- **Server-side:** Python 3, C, C++17 and Java 17, compiled and run by a Node/Express service. Supports stdin, command-line arguments and interactive input.
+- **In the browser:**
+  - JavaScript runs in a sandboxed `<iframe>`.
+  - HTML and CSS blocks can be paired for a live preview.
+  - Python also runs locally through Pyodide in a web worker.
+  - Web-project blocks run in a WebContainer (one per browser tab).
+- **Python execution tracing:** step through your own program line by line and watch its variables change.
 
-### 🚀 Polyglot Code Execution Engine
-* **Server-Side Sandbox**: Dockerized container running native `g++` (C++17), `python3`, and `default-jdk` (Java 17).
-* **Client-Side JS Runner**: Zero-latency, secure in-browser JavaScript execution via sandboxed HTML5 `iframe`.
-* **Live HTML/CSS Web Projects**: Pair separate HTML and CSS blocks with real-time browser frame rendering and pop-out preview support.
-* **Python Execution Tracing**: Step through your own Python line by line and watch its variables change.
-* **Pseudocode Blocks**: A dedicated editor with a maths and logic symbol palette.
+### Diagrams
+- **35 editable diagram templates:**
+  - Arrays, stacks, queues, deques and circular queues.
+  - Three kinds of linked list.
+  - Hash tables (probing and chaining), matrices.
+  - Binary trees, BSTs, heaps, tries, segment trees and union-find.
+  - Five graph variants.
+  - Recursion trees, DP tables, intervals, pathfinding grids.
+  - Sorting, binary search, two pointers and sliding window.
+  - Automata (DFA, NFA, PDA, Turing machine) and a freestyle canvas.
+- **Step-by-step simulation for 26 of the 35 templates.** Examples: sorting algorithms, BFS/DFS/Dijkstra/topological sort, heap and BST operations, trie and union-find operations, pathfinding, and running input through an automaton.
 
-### 🛡️ Concurrency Queue & Rate Limiting
-* **Concurrency Pool**: Built-in async execution queue (`MAX_CONCURRENT = 3`) to safeguard backend resources under load.
-* **Abuse Protection**: Integrated IP rate-limiting (10 runs/min), payload size guards (50k chars max), and strict execution timeouts (8s hard limit).
+### Study tools
+- **AI tutor** (optional; needs a Groq API key):
+  - Gives hints on a ladder that avoids handing out full solutions.
+  - Has examiner and reviewer modes, quizzes and a scripted debugging walkthrough.
+- **App assistant:** finds, creates and organises notes through 31 validated tools. Destructive actions wait for your confirmation.
+- **Spaced review** of notes, quizzes and daily coding challenges.
+- **Simulated terminal and DevOps blocks:** a shell, git, Docker, Kubernetes and CI pipelines, all simulated in the browser for practice.
 
-### 📊 Interactive Algorithm & Data Structure Blocks
-* **35 Interactive Visualization Templates**: arrays and lists, stacks and queues, hashing, trees, graphs, classic algorithms (sorting, binary search, sliding window, DP tables, pathfinding), and automata (DFA, NFA, PDA, Turing machine).
-* **Step-by-Step State Tracing**: Observe data structure mutations live as you step through code.
+### Collaboration
+- Public share links for individual notes.
+- Collaborators with viewer or editor roles, enforced by Postgres row-level security. A database trigger stops editors changing a note's owner or making it public.
+- Global search, trash with restore, and a command palette.
 
-### 👥 Live Sharing & Granular Privacy
-* **Public & Private Notes**: Toggle individual note privacy with public link generation.
-* **Collaborator Management**: Invite team members with Editor or Viewer roles enforced via Supabase Row-Level Security (RLS).
-
-### 🎨 State-of-the-Art Aesthetic & UX
-* **Monaco Code Editor**: Powered by VS Code's editor engine with syntax highlighting, custom dark themes, and autocomplete.
-* **Full-Text Global Search**: Instant indexing across note titles, block contents, and subjects.
-
----
-
-## 🏗️ System Architecture
+## Architecture
 
 ```
-                               ┌────────────────────────────────────────┐
-                               │             Client (Browser)           │
-                               │  React 19 + Vite + Monaco Editor       │
-                               └──────────────────┬─────────────────────┘
-                                                  │
-                      ┌───────────────────────────┴───────────────────────────┐
-                      │                                                       │
-                      ▼                                                       ▼
-       ┌──────────────────────────────┐                       ┌──────────────────────────────┐
-       │   Supabase Cloud Platform    │                       │  DEVSPAXE Docker Backend     │
-       │  - PostgreSQL Database       │                       │  - Node.js + Express Server  │
-       │  - Authentication (JWT)      │                       │  - Async Queue (Max 3 jobs)  │
-       │  - Row-Level Security (RLS)  │                       │  - Rate Limiter (10 req/min) │
-       └──────────────────────────────┘                       └──────────────┬───────────────┘
-                                                                             │
-                                                                             ▼
-                                                              ┌──────────────────────────────┐
-                                                              │   Containerized Runtimes     │
-                                                              │  - g++ (C++17)               │
-                                                              │  - python3 (Python 3.11)     │
-                                                              │  - default-jdk (Java 17)     │
-                                                              └──────────────────────────────┘
+┌──────────────────────────────────────────────┐
+│ Browser: React 19 + Vite                     │
+│ Tiptap (notes), Monaco (code), Pyodide,      │
+│ WebContainer, sandboxed iframes              │
+└───────────────┬──────────────────┬───────────┘
+                │                  │
+                ▼                  ▼
+┌──────────────────────────┐ ┌──────────────────────────────┐
+│ Supabase                 │ │ Node.js + Express (Docker)   │
+│ Postgres, Auth (JWT),    │ │ /api/execute, /api/run,      │
+│ row-level security,      │ │ /api/trace: code execution   │
+│ private image storage    │ │ /api/tutor: AI tutor + agent │
+└──────────────────────────┘ └───────┬──────────────┬───────┘
+                                     │              │
+                                     ▼              ▼
+                     ┌──────────────────────┐ ┌──────────────┐
+                     │ g++, python3, JDK 17 │ │ Groq API     │
+                     │ behind a resource-   │ │ (LLM, model  │
+                     │ limiting wrapper     │ │  fallback)   │
+                     └──────────────────────┘ └──────────────┘
 ```
 
----
+The AI tutor and agent are described in [server/tutor/](server/tutor/) and [client/src/lib/tutor/](client/src/lib/tutor/).
+- The server validates every model tool call against a closed schema.
+- The client checks every id the model uses against the app's current state.
+- Destructive actions are confirmed by the user and re-validated before they run.
 
-## 🛠️ Tech Stack
+## Tech stack
 
-### **Frontend**
-* **Framework**: React 19, Vite 8
-* **Styling**: Tailwind CSS, Vanilla CSS Design System
-* **Code Editor**: `@monaco-editor/react` (VS Code Editor Engine)
-* **Icons & Animation**: `lucide-react`, `framer-motion`
-* **Client Client**: `@supabase/supabase-js`
+| Layer | Tools |
+|---|---|
+| Frontend | React 19, Vite 8, Tailwind CSS, Tiptap, Monaco, framer-motion, xterm.js, Pyodide, WebContainer API |
+| Backend | Node.js 22+, Express 5, express-rate-limit, `child_process.execFile` |
+| Data and auth | Supabase Postgres, Auth and Storage, with row-level security |
+| AI | Groq chat completions (gpt-oss and Qwen models, with fallback) |
+| Hosting | Vercel (client), Docker on Render (server) |
 
-### **Backend**
-* **Runtime**: Node.js (v20 Bookworm Slim)
-* **Web Server**: Express 5
-* **Security & Limiting**: `express-rate-limit`, `cors`
-* **Process Execution**: `child_process.execFile` (No shell injection)
-* **Containerization**: Docker (Debian 12 Bookworm)
-
-### **Database & Security**
-* **Database**: Supabase PostgreSQL
-* **Auth**: Supabase Auth (Publishable Key API)
-* **Isolation**: PostgreSQL Row Level Security (RLS) Policies
-
----
-
-## 📦 Project Structure
+## Project structure
 
 ```
 DEVSPAXE/
-├── client/                     # React Frontend Application
-│   ├── public/                 # Static assets & brand logos
-│   ├── src/
-│   │   ├── components/         # CodeBlock, DiagramBlock, Sidebar, etc.
-│   │   ├── lib/                # api.js, codeRunner.js, supabase.js
-│   │   ├── pages/              # Auth.jsx, Dashboard.jsx, PublicNote.jsx
-│   │   ├── App.jsx             # Main router & layout
-│   │   └── main.jsx            # Entry point
-│   ├── .env.example            # Client environment template
-│   └── vite.config.js          # Vite config with SharedArrayBuffer headers
-├── server/                     # Express & Docker Backend Engine
-│   ├── Dockerfile              # Debian Bookworm container setup (g++, python3, java)
-│   ├── index.js                # Queue, Rate limiter, execFile runners
-│   └── package.json            # Server dependencies
-├── supabase/                   # Database Migrations & Schemas
-│   ├── schema.sql              # Core schema & RLS rules
-│   └── add_collaborators.sql   # Collaborator system migration
-└── deployment_guide.md         # Production deployment manual (Vercel + Render)
+├── client/                  React app
+│   ├── src/components/      Blocks, editor, diagrams, terminal, tutor UI
+│   ├── src/lib/             API client, runners, simulators, tutor logic
+│   ├── src/data/challenges/ Challenge sets built by client/scripts/build_challenges.py
+│   └── tests/               Unit tests (node:test) and an end-to-end harness
+├── server/                  Express service
+│   ├── index.js             Auth, rate limits, job queue, code execution
+│   ├── sandbox/             Resource-limiting wrapper for submitted code
+│   ├── tutor/               AI tutor, agent, guard and Groq client
+│   └── tests/
+├── supabase/                schema.sql, add_collaborators.sql, schema_fixes.sql
+└── .github/workflows/ci.yml Lint, tests and build on Node 22 and 24
 ```
 
----
-
-## ⚡ Getting Started
+## Getting started
 
 ### Prerequisites
-* **Node.js**: v18.x or v20.x
-* **Docker Desktop**: (Optional, only required if running backend locally via Docker)
-* **Supabase Account**: Free project at [supabase.com](https://supabase.com)
+- Node.js 22.12 or newer.
+- A Supabase project (the free tier is fine).
+- For server-side execution: `python3`, `g++` and a JDK on your PATH, or Docker.
+- Optional: a Groq API key for the AI tutor.
 
----
+### 1. Database
+In the Supabase SQL editor, run these files in order:
+1. `supabase/schema.sql`
+2. `supabase/add_collaborators.sql`
+3. `supabase/schema_fixes.sql`
 
-### 1. Database Setup
+`RUN_THIS_IN_SUPABASE.sql` is a copy of the third file, so you can paste it in one go.
 
-1. Log in to [Supabase](https://supabase.com) and create a new project.
-2. Open the **SQL Editor** in your Supabase dashboard.
-3. Run the SQL scripts in order:
-   * First, execute `supabase/schema.sql`.
-   * Second, execute `supabase/add_collaborators.sql`.
-
----
-
-### 2. Environment Configuration
-
-Copy `.env.example` inside `client/`:
+### 2. Environment
 ```bash
 cp client/.env.example client/.env
+cp server/.env.example server/.env
 ```
+- **`client/.env`:** set `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` and `VITE_API_URL` (e.g. `http://localhost:5001/api`).
+- **`server/.env`:** set `SUPABASE_URL` and `SUPABASE_ANON_KEY`.
+  - `GROQ_API_KEY` is optional. Without it, the tutor shows "not connected" and everything else still works.
+  - `FRONTEND_URL` is only needed in production, to restrict CORS.
 
-Update `client/.env`:
-```env
-VITE_SUPABASE_URL=https://your-project.supabase.co
-VITE_SUPABASE_ANON_KEY=your-supabase-publishable-key
-VITE_API_URL=http://localhost:5001/api
-```
+Never put a secret in a `VITE_*` variable: Vite bundles those into the public JavaScript.
 
----
-
-### 3. Install & Run Locally
-
-#### **Backend Server** (Terminal 1)
+### 3. Run
 ```bash
-cd server
-npm install
-node index.js
+cd server && npm install && npm start     # http://localhost:5001
+cd client && npm install && npm run dev   # http://localhost:5173
 ```
-*Server runs on `http://localhost:5001`*
+On macOS, `./start.sh` and `./stop.sh` start and stop both.
 
-#### **Frontend App** (Terminal 2)
+## Testing
+
 ```bash
-cd client
-npm install
-npm run dev
+cd client && npm run lint && npm test   # unit tests (node:test)
+cd client && npm run test:e2e           # end-to-end harness
+cd server && npm test                   # API, execution, tutor and agent tests
 ```
-*App runs on `http://localhost:5173`*
+CI runs lint, the unit tests and a production build on Node 22 and 24 for every push and pull request.
 
----
+## Security
 
-## 🔒 Security & Sandboxing
+- **Authentication:** every execution and tutor endpoint needs a valid Supabase session.
+- **No shell injection:** programs run through `execFile` with argument arrays, never a shell string.
+- **Limits per signed-in user:**
+  - 10 code runs a minute.
+  - 12 tutor requests a minute and 150 a day.
+- **Size limits:** code and stdin are capped at 50,000 characters each.
+- **Time limits:** each job has a 15-second wall-clock limit and a 10-second CPU limit.
+- **Concurrency:** at most 3 jobs run at once.
+- **Process limits on submitted code:** a cap on process count (to stop fork bombs), file size and open files.
+- **Isolation of submitted code:** <!-- updated by the sandbox fix -->see the [server README](server/README.md#known-limitation-this-is-not-a-full-per-submission-sandbox) for exactly what is and isn't isolated.
+- **Database:** every table has row-level security. Note owner and visibility columns are locked by a trigger.
+- **Secrets:** the Groq key stays on the server and is redacted from any error text.
 
-DEVSPAXE places security first:
+## Known limitations
 
-1. **Zero Shell String Injection**: All binary executions use `execFile` with explicit argument arrays instead of shell command strings (`exec`).
-2. **Memory & Payload Protection**: Hard-capped request payload limits (50KB max per execution) prevent memory spike attacks.
-3. **Automated Rate Limiting**: Max 10 code runs per minute per IP address on execution routes.
-4. **Isolated Processing Queue**: Maximum 3 concurrent code execution jobs permitted simultaneously to prevent CPU starvation on host instances.
-5. **Sandboxed Web Execution**: Browser JavaScript and HTML/CSS previews execute inside sandboxed `<iframe>` instances with `Cross-Origin-Embedder-Policy: credentialless`.
+These are known and tracked; they are not hidden.
 
----
+- **Code execution isn't fully sandboxed.** Jobs share one container and its network, so submitted code can make outbound connections. A per-job sandbox (gVisor, nsjail or Firecracker) is the planned fix. Details are in [server/README.md](server/README.md).
+- **One server instance.** The job queue is in memory, so the execution service can't scale horizontally yet.
+- **Collaboration is last-write-wins.** Two people editing the same note at once can overwrite each other.
+- **Notes have no URLs.** Navigation is in React state, so a note can't be bookmarked and the back button doesn't move between notes.
+- **Public notes show the owner's email** as attribution.
+- **The app shell is desktop-first.**
 
-## 🚀 Production Deployment
+## License
 
-Refer to our complete [Deployment Guide](deployment_guide.md) for step-by-step instructions on:
-* Deploying the Backend Docker image to **Render** (Free Web Service tier).
-* Deploying the Frontend React app to **Vercel**.
-* Configuring 24/7 keep-awake monitors via **UptimeRobot**.
-
----
-
-## 📄 License
-
-Copyright © 2026 Aviral Pratap. All rights reserved.
-
-This is proprietary software, not open source. The code may not be copied, modified, distributed or deployed without written permission. See `LICENSE`.
-
----
-
-<div align="center">
-  <sub>Built with ❤️ for developers by the DEVSPAXE Team.</sub>
-</div>
+Copyright © 2026 Aviral Pratap. All rights reserved. This is proprietary software, not open source; see [LICENSE](LICENSE).

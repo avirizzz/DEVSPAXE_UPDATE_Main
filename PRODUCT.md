@@ -36,28 +36,40 @@ annotate. DEVSPAXE's claim is that all three are the same document.
 
 - Desktop-first, long focused sessions (the current app is desktop-only).
 - A note is a vertical stack of heterogeneous blocks: text, code, diagram,
-  pseudocode, image, web project.
+  pseudocode, image, web project, plus terminal, Docker, Kubernetes,
+  pipeline and dataset blocks.
 - Content is organized in a three-level hierarchy: Subject → Notebook → Note,
   plus a cross-note link Graph.
-- Code runs two ways: in-browser (JavaScript, HTML/CSS preview, WebContainer
-  web projects) and server-side (Python, C++, Java via an authenticated
-  execution API with stdin support).
+- Code runs two ways: in-browser (JavaScript in a sandboxed iframe, HTML/CSS
+  preview, Python via Pyodide, WebContainer web projects) and server-side
+  (Python, C, C++, Java via an authenticated execution API with stdin,
+  arguments and interactive input).
 
 ## Capabilities and Constraints
 
 Confirmed, present in the codebase:
 
-- Block types: text (rich text with `[[` note linking), code (6 languages),
-  diagram (22 interactive templates incl. stack, queue, linked list, tree,
-  graph, heap, trie, DP table, recursion tree, pathfinding, freestyle canvas),
-  pseudocode, image, web project (WebContainer).
-- Diagram step-simulation exists for 3 of the 22 types (sorting, binary
-  search, tree traversal); the rest are manual/editable only.
-- Subjects, notebooks, notes, knowledge graph
-  (force-directed canvas), global search, public note sharing, collaborators
-  with viewer/editor roles.
+- Block types: text (rich text with `[[` note linking), code (6 languages:
+  JavaScript, Python, C++, Java, HTML, CSS; C also runs server-side),
+  diagram (35 templates, see `client/src/components/diagrams/templates.js`),
+  pseudocode, image, web project (WebContainer), and simulated terminal,
+  Docker, Kubernetes, CI-pipeline and dataset blocks.
+- Diagram step-simulation exists for 26 of the 35 types (see
+  `client/src/components/diagrams/registry.js`). The 9 without it are array,
+  the three linked lists, hash map (chaining), matrix, recursion tree, DP
+  table and freestyle; those are manual/editable only.
+- Python execution tracing on the server: the student's own variables
+  animate line by line.
+- Subjects, notebooks, notes, knowledge graph (force-directed canvas), global
+  search, trash with restore, command palette, public note sharing,
+  collaborators with viewer/editor roles (owner and visibility columns locked
+  by a database trigger).
+- Study features: AI tutor (Groq; hint ladder, examiner/reviewer modes,
+  guarded against giving full solutions), an app agent with 31 validated
+  tools and user confirmation for destructive actions, spaced review,
+  quizzes, daily coding challenges.
 - Supabase auth + Postgres with row-level security; an Express service for
-  server-side code execution.
+  server-side code execution and the tutor.
 - Per-block autosave (debounced); realtime block sync is last-write-wins and
   not conflict-free.
 
@@ -81,9 +93,11 @@ Constraints:
 
 - Real working features listed above; no testimonials, customers, pricing,
   benchmarks, or press exist. Future work must not fabricate any.
-- README contains several claims not backed by the code (a "pseudocode
-  runner" that does not exist, a linked deployment guide and LICENSE that are
-  absent, and several wrong figures). Treat the code as truth over the README.
+- README, PRODUCT.md and server/README.md were checked against the code on
+  2026-12-11 and must be kept in sync with it: any change that alters a
+  feature, figure, limit or security property updates these docs in the same
+  change. If they ever disagree, the code is the truth and the docs are the
+  bug.
 
 ## Product Principles
 
@@ -103,6 +117,7 @@ Target: **WCAG 2.1 AA**, committed by the user. Full keyboard navigation,
 screen-reader labels and roles, managed focus (including modals and
 popovers), visible focus indication, and contrast compliance in both themes.
 
-Current state is the opposite: zero `aria-*` or `role` attributes exist
-anywhere in the app, no focus traps, no skip links, and several icon-only
-controls have no accessible name. The overhaul owns closing this gap.
+Current state: substantial work is in place (about 670 `aria-*` attributes,
+about 130 `role` attributes, a skip link and focus management in some
+dialogs), but the app has not been audited against WCAG 2.1 AA, so
+compliance is not claimed.

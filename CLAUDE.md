@@ -11,6 +11,17 @@ Delegate real chunks of work to subagents. Do small things directly.
 
 Typical flow: Explore -> planner -> implementer agent per step.
 
+## Keep the docs true
+
+README.md, PRODUCT.md and server/README.md must match the code at all times.
+
+- Any change that adds, removes or alters a feature, figure (counts, limits,
+  timeouts, versions), endpoint, env var or security property updates those
+  docs in the same change. Implementer agents do this too; say so in their
+  prompts.
+- Never write a claim you haven't checked in the code. Never round up.
+- Known weaknesses go in README's "Known limitations" section, not hidden.
+
 ## Keep usage low
 
 - Do NOT spawn a subagent for a one-file or few-line change; do it directly.
