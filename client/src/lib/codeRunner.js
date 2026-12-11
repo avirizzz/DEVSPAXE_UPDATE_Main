@@ -2,12 +2,13 @@ import { supabase } from './supabase';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
-export async function executeCode(language, code, stdin = '') {
+// opts: { compileOnly, filename, args } — the terminal compiles (g++, javac) before it runs, and passes ./a.out's arguments
+export async function executeCode(language, code, stdin = '', { compileOnly = false, filename, args } = {}) {
   const lang = language.toLowerCase();
 
   // JavaScript runs in-browser via sandboxed iframe — no backend needed
   if (lang === 'javascript' || lang === 'js') {
-    return executeJavaScript(code);
+    return executeJavaScript(code, stdin);
   }
 
   // HTML/CSS runs in iframe preview (handled separately by CodeBlock component)
@@ -29,7 +30,7 @@ export async function executeCode(language, code, stdin = '') {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${session.access_token}`,
       },
-      body: JSON.stringify({ language: lang, code, stdin }),
+      body: JSON.stringify({ language: lang, code, stdin, compileOnly, filename, args }),
     });
 
     const result = await response.json();
@@ -74,6 +75,86 @@ export async function executeCode(language, code, stdin = '') {
   }
 }
 
+// Runs the same program once per stdin (test cases) in a single request.
+// JavaScript runs in the browser, so it's just looped locally; each case's
+// stdin reaches the program as the global string __STDIN__.
+export async function executeBatch(language, code, stdins) {
+  const lang = language.toLowerCase();
+  if (lang === 'javascript' || lang === 'js') {
+    const results = [];
+    for (let i = 0; i < stdins.length; i++) results.push(await executeJavaScript(code, stdins[i]));
+    return results;
+  }
+  if (lang === 'html' || lang === 'css') {
+    return stdins.map(() => ({ output: '', error: 'HTML/CSS has no program output to test.' }));
+  }
+
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session?.access_token) {
+    return stdins.map(() => ({ output: '', error: 'You must be signed in to run tests.' }));
+  }
+
+  let response;
+  try {
+    response = await fetch(`${API_URL}/execute-batch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+      body: JSON.stringify({ language: lang, code, stdins }),
+    });
+  } catch (err) {
+    return stdins.map(() => ({ output: '', error: `Could not reach the execution server. Is the backend running?\n(${err.message})` }));
+  }
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const message = result.error || `Server returned an error (${response.status}).`;
+    return stdins.map(() => ({ output: '', error: message }));
+  }
+  return Array.isArray(result.results) ? result.results : stdins.map(() => ({ output: '', error: 'Malformed response from server.' }));
+}
+
+// Runs the user's Python through the server's tracing harness (sys.settrace)
+// and returns a snapshots[] array — one entry per executed line, with that
+// line's locals — so a trace viewer can scrub through the student's own
+// code the same way DiagramBlock scrubs through an algorithm simulation.
+export async function traceCode(language, code, stdin = '') {
+  const lang = language.toLowerCase();
+  if (lang !== 'python') {
+    return { output: '', error: 'Execution tracing currently supports Python only.', trace: [] };
+  }
+
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) {
+      return { output: '', error: 'You must be signed in to trace code.', trace: [] };
+    }
+
+    const response = await fetch(`${API_URL}/trace`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${session.access_token}`,
+      },
+      body: JSON.stringify({ language: lang, code, stdin }),
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      return { output: '', error: result.error || `Server returned an error (${response.status}).`, trace: [] };
+    }
+
+    return {
+      output: result.output || '',
+      error: result.error || '',
+      exitCode: result.exitCode,
+      trace: Array.isArray(result.trace) ? result.trace : [],
+      truncated: !!result.truncated,
+    };
+  } catch (err) {
+    return { output: '', error: `Could not reach the execution server. Is the backend running?\n(${err.message})`, trace: [] };
+  }
+}
+
 // Escapes the one sequence that can break out of the <script> block we embed
 // user code into below: if the user's source contains the literal text
 // "</script" (inside a string, a regex, or a comment — the HTML parser
@@ -86,7 +167,9 @@ function escapeScriptClose(code) {
   return code.replace(/<\/script/gi, '<\\/script');
 }
 
-function executeJavaScript(code) {
+// The browser has no stdin, so the program's input is handed over as a global
+// string, __STDIN__ ('' when there is none). Challenge starters read it.
+function executeJavaScript(code, stdin = '') {
   return new Promise((resolve) => {
     const iframe = document.createElement('iframe');
     iframe.style.display = 'none';
@@ -152,6 +235,7 @@ function executeJavaScript(code) {
         console.log = (...args) => postMessage({ type: 'console', args: args.map(__fmt) });
         console.warn = (...args) => postMessage({ type: 'console', args: ['[warn]', ...args.map(__fmt)] });
         console.error = (...args) => postMessage({ type: 'console', args: ['[error]', ...args.map(__fmt)] });
+        self.__STDIN__ = ${escapeScriptClose(JSON.stringify(String(stdin ?? '')))};
         try {
       `)}
         + ${JSON.stringify(safeCode)}
@@ -174,7 +258,7 @@ function executeJavaScript(code) {
         parent.postMessage({ type: 'error', message: e.toString() }, '*');
         parent.postMessage({ type: 'done' }, '*');
       }
-    <\/script></body></html>`;
+    </${'script'}></body></html>`;
 
     iframe.srcdoc = html;
   });

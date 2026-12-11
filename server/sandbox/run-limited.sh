@@ -25,7 +25,14 @@
 set -e
 
 ulimit -t 10          # 10s CPU time (defense in depth alongside the Node-side wall-clock timeout)
-ulimit -u 64          # max processes/threads for this uid — fork-bomb mitigation
+# Fork-bomb mitigation: at most 64 MORE processes than this user already
+# has. The limit counts every process the uid owns, not just this job's —
+# a flat 64 is fine for the container's dedicated user, but on a laptop
+# (hundreds of processes already) it stopped the compiler from spawning its
+# own subprocesses, and macOS's g++ stub answered with an "install the
+# developer tools" dialog.
+running=$(ps -U "$(id -u)" -o pid= 2>/dev/null | wc -l | tr -d ' ')
+ulimit -u $(( ${running:-0} + 64 )) 2>/dev/null || true
 ulimit -f 65536       # max file size this process may create, in 512-byte blocks (~32MB)
 ulimit -n 256         # max open file descriptors
 

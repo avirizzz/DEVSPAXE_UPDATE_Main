@@ -4,12 +4,52 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/logo.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>DEVSPAXE - The Developer's Notebook</title>
+    <title>DEVSPAXE — study workspace</title>
+    <meta name="description" content="Notes, runnable code and interactive data-structure diagrams in one document." />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Almarai:wght@300;400;700;800&family=Instrument+Serif:ital@1&family=JetBrains+Mono:wght@700;800&family=Fira+Code:wght@700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Recursive:slnt,wght,CASL,CRSV,MONO@-15..0,300..1000,0..1,0..1,0..1&display=swap" rel="stylesheet">
+    <script>
+      // Web App blocks need a cross-origin isolated page. Where the host
+      // doesn't send the headers, /coi-sw.js adds them and the page reloads
+      // once. If that still doesn't isolate it (Safari has no COEP
+      // credentialless), don't try again on this browser.
+      (function () {
+        var TRIED = 'devspaxe_coi_tried', FAILED = 'devspaxe_coi_failed';
+        try {
+          if (window.crossOriginIsolated) { sessionStorage.removeItem(TRIED); return; }
+          if (!window.isSecureContext || !('serviceWorker' in navigator) || localStorage.getItem(FAILED)) return;
+          if (sessionStorage.getItem(TRIED)) { localStorage.setItem(FAILED, '1'); return; }
+        } catch (e) { return; }
+        navigator.serviceWorker.register('/coi-sw.js').then(function () {
+          var reload = function () { try { sessionStorage.setItem(TRIED, '1'); } catch (e) { return; } location.reload(); };
+          if (navigator.serviceWorker.controller) reload();
+          else navigator.serviceWorker.addEventListener('controllerchange', reload);
+        }).catch(function () {});
+      })();
+    </script>
   </head>
   <body>
+    <!--
+      THESIS: A study workspace as an interactive type specimen — prose, code and
+      diagrams are one material shown at different axis settings, not three
+      widgets in three containers. It refuses the card grid, the 280px tree and
+      the decorative gradient this category ships by default.
+      OWN-WORLD: Paper #FAFAF8 / ink #0D0D0D / one foundry accent #1E40AF, inverted
+      for night. Recursive variable throughout: MONO 0 for prose, MONO 1 tracked
+      for labels and code. Hairline rules, no cards, no shadows, no gradients.
+      Hierarchy from scale and weight alone.
+      STORY: The student sees their own material first, resumes in one click, and
+      reads their workload as typographic weight.
+      FIRST VIEWPORT: 56px ink rail far left; axis bar across the top reading
+      SUBJECT / NOTEBOOK / NOTE as live coordinate selectors; below the rule, the
+      most recent note at display scale with its composition in mono beside it;
+      then the subject grid where weight encodes volume.
+      FORM: Interactive variable-font specimen; candidate 6 of the bolder hand;
+      seed key 912bdbf6.
+      FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
+    -->
+    <a class="skip-link" href="#main">Skip to content</a>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

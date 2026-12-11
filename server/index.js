@@ -1,12 +1,16 @@
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
+const crypto = require('crypto');
 const fs = require('fs').promises;
 const path = require('path');
 const os = require('os');
 const rateLimit = require('express-rate-limit');
+const { ipKeyGenerator } = rateLimit;
 const { createClient } = require('@supabase/supabase-js');
+const toolchain = require('./toolchain');
+const { createTutorRouter } = require('./tutor/handler');
 
 const app = express();
 const PORT = process.env.PORT || 5001;
@@ -92,6 +96,37 @@ app.use((req, res, next) => {
   next();
 });
 
+// ─── Tutor (/api/tutor) ───────────────────────────────────────────────────────
+// Mounted BEFORE the global body parser so the tutor router's own 32kb JSON
+// limit is the one that applies. Per-user limits, keyed like executeLimiter;
+// they are passed into the router so they cover POST / (model calls) but not
+// GET /status, which still requires auth.
+const tutorRateLimited = (req, res, next, options) => {
+  const reset = req.rateLimit?.resetTime;
+  const ms = reset instanceof Date ? reset.getTime() - Date.now() : options.windowMs;
+  const retryAfterSec = Math.max(1, Math.ceil(ms / 1000));
+  res.set('Retry-After', String(retryAfterSec));
+  res.status(options.statusCode).json({ ok: false, code: 'rate_limited', retryAfterSec });
+};
+const tutorLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 12,                   // 12 tutor requests per user per minute
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user?.id || ipKeyGenerator(req.ip),
+  handler: tutorRateLimited,
+});
+const tutorDailyMax = Number(process.env.TUTOR_DAILY_LIMIT);
+const tutorDailyLimiter = rateLimit({
+  windowMs: 24 * 60 * 60 * 1000,
+  max: Number.isInteger(tutorDailyMax) && tutorDailyMax > 0 ? tutorDailyMax : 150,
+  standardHeaders: false,    // the per-minute limiter already sends RateLimit headers
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user?.id || ipKeyGenerator(req.ip),
+  handler: tutorRateLimited,
+});
+app.use('/api/tutor', requireAuth, createTutorRouter({ limiters: [tutorLimiter, tutorDailyLimiter] }));
+
 // ─── Body Parser ──────────────────────────────────────────────────────────────
 app.use(express.json({ limit: '256kb' })); // Hard limit on request body size
 
@@ -104,7 +139,10 @@ const executeLimiter = rateLimit({
   max: 10,                   // Max 10 execution requests per user per minute
   standardHeaders: true,
   legacyHeaders: false,
-  keyGenerator: (req) => req.user?.id || req.ip,
+  // ipKeyGenerator collapses an IPv6 address to its /56 subnet for the
+  // (unauthenticated) fallback — keying on the raw address would let one
+  // IPv6 client rotate addresses to dodge the limit.
+  keyGenerator: (req) => req.user?.id || ipKeyGenerator(req.ip),
   message: {
     error: 'Rate limit reached — you can run up to 10 code blocks per minute. Please wait a moment.',
     code: 'RATE_LIMITED',
@@ -192,17 +230,160 @@ function runBinary(bin, args, options = {}) {
   });
 }
 
+// The real compiler/runtime for a language, or a result object explaining
+// it's missing (see toolchain.js for why we don't just call `g++`/`java`).
+const missing = (name) => ({ output: '', error: toolchain.MISSING[name], exitCode: 127 });
+const compileCpp = (srcFile, outFile) => {
+  const cpp = toolchain.tool('cpp');
+  return cpp ? runBinary(cpp.bin, [...cpp.args, srcFile, '-o', outFile, '-std=c++17']) : Promise.resolve(missing('cpp'));
+};
+// C goes through the same compiler driver, told the file is C (clang++ and g++ both accept -x c)
+const compileC = (srcFile, outFile) => {
+  const cpp = toolchain.tool('cpp');
+  return cpp ? runBinary(cpp.bin, [...cpp.args, '-x', 'c', srcFile, '-o', outFile, '-std=c17']) : Promise.resolve(missing('cpp'));
+};
+// javac lives next to the java launcher toolchain.js found
+const compileJava = (file, outDir) => {
+  const java = toolchain.tool('java');
+  if (!java) return Promise.resolve(missing('java'));
+  return runBinary(path.join(path.dirname(java.bin), 'javac'), ['-d', outDir, file]);
+};
+const runJava = (file, input, args = []) => {
+  const java = toolchain.tool('java');
+  return java ? runBinary(java.bin, [file, ...args], { input }) : Promise.resolve(missing('java'));
+};
+const runPython = (file, input, args = []) => {
+  const py = toolchain.tool('python');
+  return py ? runBinary(py.bin, [file, ...args], { input }) : Promise.resolve(missing('python'));
+};
+
+// ─── Execution tracing (Python only) ─────────────────────────────────────────
+// Wraps the user's own file in a sys.settrace harness that records one
+// snapshot per executed line — {line, locals, depth} — so the client can
+// play back the student's own variables the same way DiagramBlock plays
+// back a snapshots[] array, instead of only animating the three hardcoded
+// algorithms in simulator.js. Only the user's file is traced (the filename
+// check below), never the harness itself or anything it imports.
+const TRACE_STEP_LIMIT = 2000;
+const TRACE_START_MARKER = '__DEVSPAXE_TRACE_START__';
+const TRACE_END_MARKER = '__DEVSPAXE_TRACE_END__';
+
+function buildTracerScript(userFilePath) {
+  const filePathLiteral = JSON.stringify(userFilePath);
+  return `import sys, json, traceback
+
+__TRACE__ = []
+__STEP_LIMIT__ = ${TRACE_STEP_LIMIT}
+__TRACE_FILE__ = ${filePathLiteral}
+__TRACE_DONE__ = [False]
+
+def __jsonable__(v, _depth=0):
+    if v is None or isinstance(v, (bool, int, float, str)):
+        return v
+    if _depth >= 3:
+        return repr(v)[:200]
+    if isinstance(v, (list, tuple, set)):
+        seq = list(v)
+        out = [__jsonable__(x, _depth + 1) for x in seq[:50]]
+        if len(seq) > 50:
+            out.append('... (%d more)' % (len(seq) - 50))
+        return out
+    if isinstance(v, dict):
+        items = list(v.items())[:50]
+        out = {str(k): __jsonable__(val, _depth + 1) for k, val in items}
+        if len(v) > 50:
+            out['...'] = '(%d more)' % (len(v) - 50)
+        return out
+    try:
+        return repr(v)[:200]
+    except Exception:
+        return '<unrepresentable>'
+
+def __tracer__(frame, event, arg):
+    if __TRACE_DONE__[0]:
+        return None
+    if frame.f_code.co_filename != __TRACE_FILE__:
+        return __tracer__
+    if event == 'line':
+        if len(__TRACE__) >= __STEP_LIMIT__:
+            __TRACE_DONE__[0] = True
+            sys.settrace(None)
+            return None
+        depth = 0
+        f = frame
+        while f is not None:
+            depth += 1
+            f = f.f_back
+        locals_snap = {}
+        for k, v in frame.f_locals.items():
+            if k.startswith('__'):
+                continue
+            try:
+                locals_snap[k] = __jsonable__(v)
+            except Exception:
+                locals_snap[k] = '<unrepresentable>'
+        __TRACE__.append({'line': frame.f_lineno, 'func': frame.f_code.co_name, 'depth': depth, 'locals': locals_snap})
+    return __tracer__
+
+__exc__ = None
+sys.settrace(__tracer__)
+try:
+    with open(__TRACE_FILE__) as __f__:
+        __src__ = __f__.read()
+    exec(compile(__src__, __TRACE_FILE__, 'exec'), {'__name__': '__main__'})
+except BaseException as e:
+    __exc__ = e
+finally:
+    sys.settrace(None)
+
+print('${TRACE_START_MARKER}')
+print(json.dumps(__TRACE__))
+print('${TRACE_END_MARKER}')
+
+if __exc__ is not None:
+    print('%s: %s' % (type(__exc__).__name__, __exc__), file=sys.stderr)
+    sys.exit(1)
+`;
+}
+
+/** Split a tracer run's combined stdout into the program's real output and the parsed trace array. */
+function splitTraceOutput(rawOutput) {
+  const startIdx = rawOutput.indexOf(TRACE_START_MARKER);
+  if (startIdx === -1) {
+    return { realOutput: rawOutput, trace: [], truncated: false };
+  }
+  const realOutput = rawOutput.slice(0, startIdx).replace(/\n$/, '');
+  const endIdx = rawOutput.indexOf(TRACE_END_MARKER, startIdx);
+  if (endIdx === -1) {
+    return { realOutput, trace: [], truncated: false };
+  }
+  const jsonChunk = rawOutput.slice(startIdx + TRACE_START_MARKER.length, endIdx).trim();
+  try {
+    const trace = JSON.parse(jsonChunk);
+    return { realOutput, trace, truncated: trace.length >= TRACE_STEP_LIMIT };
+  } catch (e) {
+    return { realOutput, trace: [], truncated: false };
+  }
+}
+
 // ─── Routes ───────────────────────────────────────────────────────────────────
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
     message: 'DEVSPAXE API is running',
     queue: { active: activeJobs, waiting: waitQueue.length, maxConcurrent: MAX_CONCURRENT },
+    runtimes: toolchain.describe(),
   });
 });
 
+// compileOnly: just compile (the browser terminal's `g++ main.cpp` / `javac Main.java`)
+// and report errors; running happens on a later request (`./a.out`, `java Main`).
+// filename: the user's file name, so javac's public-class-matches-file rule holds.
 app.post('/api/execute', requireAuth, executeLimiter, async (req, res) => {
-  const { language, code, stdin } = req.body;
+  const { language, code, stdin, compileOnly = false } = req.body;
+  // command-line arguments for the program (./a.out 5 10) — plain strings, passed via execFile, never a shell
+  const progArgs = Array.isArray(req.body.args) ? req.body.args.filter((a) => typeof a === 'string' && a.length < 1000).slice(0, 32) : [];
+  const filename = typeof req.body.filename === 'string' && /^[A-Za-z_][\w-]*\.(java|cpp|cc|c|py)$/.test(req.body.filename) ? req.body.filename : null;
 
   // ── Input validation ──────────────────────────────────────────────────────
   if (!language || typeof language !== 'string') {
@@ -229,7 +410,7 @@ app.post('/api/execute', requireAuth, executeLimiter, async (req, res) => {
   const programInput = typeof stdin === 'string' ? stdin : '';
 
   const lang = language.toLowerCase().trim();
-  const SUPPORTED = ['python', 'c++', 'cpp', 'java'];
+  const SUPPORTED = ['python', 'c++', 'cpp', 'java', 'c'];
   if (!SUPPORTED.includes(lang)) {
     return res.status(400).json({ error: `Language '${lang}' is not supported by the execution engine.` });
   }
@@ -250,29 +431,46 @@ app.post('/api/execute', requireAuth, executeLimiter, async (req, res) => {
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'devspaxe-'));
     let result;
 
-    if (lang === 'python') {
+    if (lang === 'c') {
+      const srcFile = path.join(tmpDir, filename && filename.endsWith('.c') ? filename : 'main.c');
+      const outFile = path.join(tmpDir, 'program');
+      await fs.writeFile(srcFile, code, 'utf8');
+      const compileResult = await compileC(srcFile, outFile);
+      result = compileResult.exitCode !== 0 || compileOnly ? compileResult : await runBinary(outFile, progArgs, { input: programInput });
+
+    } else if (compileOnly && (lang === 'c++' || lang === 'cpp')) {
+      const srcFile = path.join(tmpDir, 'main.cpp');
+      await fs.writeFile(srcFile, code, 'utf8');
+      result = await compileCpp(srcFile, path.join(tmpDir, 'program'));
+
+    } else if (compileOnly && lang === 'java') {
+      const file = path.join(tmpDir, filename && filename.endsWith('.java') ? filename : 'Main.java');
+      await fs.writeFile(file, code, 'utf8');
+      result = await compileJava(file, tmpDir);
+
+    } else if (lang === 'python') {
       const file = path.join(tmpDir, 'script.py');
       await fs.writeFile(file, code, 'utf8');
-      result = await runBinary('python3', [file], { input: programInput });
+      result = await runPython(file, programInput, progArgs);
 
     } else if (lang === 'c++' || lang === 'cpp') {
       const srcFile = path.join(tmpDir, 'main.cpp');
       const outFile = path.join(tmpDir, 'program');
       await fs.writeFile(srcFile, code, 'utf8');
 
-      // stdin only applies to running the compiled program, not to g++ itself.
-      const compileResult = await runBinary('g++', [srcFile, '-o', outFile, '-std=c++17']);
+      // stdin only applies to running the compiled program, not to the compiler.
+      const compileResult = await compileCpp(srcFile, outFile);
       if (compileResult.exitCode !== 0) {
         result = compileResult; // return compilation error
       } else {
-        result = await runBinary(outFile, [], { input: programInput });
+        result = await runBinary(outFile, progArgs, { input: programInput });
       }
 
     } else if (lang === 'java') {
-      const file = path.join(tmpDir, 'Main.java');
+      const file = path.join(tmpDir, filename && filename.endsWith('.java') ? filename : 'Main.java');
       await fs.writeFile(file, code, 'utf8');
       // Java 11+ single-file source execution — no separate compile step needed
-      result = await runBinary('java', [file], { input: programInput });
+      result = await runJava(file, programInput, progArgs);
     }
 
     res.json({
@@ -293,10 +491,276 @@ app.post('/api/execute', requireAuth, executeLimiter, async (req, res) => {
   }
 });
 
+// Test cases: the same program run once per stdin, in one request — one
+// rate-limit token for the whole suite, and C++ compiled once rather than
+// once per case.
+const MAX_BATCH_CASES = 25;
+
+app.post('/api/execute-batch', requireAuth, executeLimiter, async (req, res) => {
+  const { language, code, stdins } = req.body;
+
+  if (!language || typeof language !== 'string') {
+    return res.status(400).json({ error: 'A valid language is required.' });
+  }
+  if (!code || typeof code !== 'string') {
+    return res.status(400).json({ error: 'Code is required.' });
+  }
+  if (code.length > MAX_CODE_LENGTH) {
+    return res.status(400).json({ error: `Code exceeds the maximum allowed length of ${MAX_CODE_LENGTH.toLocaleString()} characters.` });
+  }
+  if (!Array.isArray(stdins) || stdins.length === 0) {
+    return res.status(400).json({ error: 'stdins must be a non-empty array.' });
+  }
+  if (stdins.length > MAX_BATCH_CASES) {
+    return res.status(400).json({ error: `At most ${MAX_BATCH_CASES} test cases per run.` });
+  }
+  if (stdins.some((s) => typeof s !== 'string' || s.length > MAX_STDIN_LENGTH)) {
+    return res.status(400).json({ error: `Every stdin must be a string of at most ${MAX_STDIN_LENGTH.toLocaleString()} characters.` });
+  }
+
+  const lang = language.toLowerCase().trim();
+  if (!['python', 'c++', 'cpp', 'java'].includes(lang)) {
+    return res.status(400).json({ error: `Language '${lang}' is not supported by the execution engine.` });
+  }
+
+  try {
+    await acquireSlot();
+  } catch (e) {
+    return res.status(503).json({ error: 'The server is currently busy. Please try again in a moment.', code: 'SERVER_BUSY' });
+  }
+
+  let tmpDir;
+  try {
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'devspaxe-batch-'));
+    let runOne;
+
+    if (lang === 'python') {
+      const file = path.join(tmpDir, 'script.py');
+      await fs.writeFile(file, code, 'utf8');
+      runOne = (input) => runPython(file, input);
+    } else if (lang === 'c++' || lang === 'cpp') {
+      const srcFile = path.join(tmpDir, 'main.cpp');
+      const outFile = path.join(tmpDir, 'program');
+      await fs.writeFile(srcFile, code, 'utf8');
+      const compileResult = await compileCpp(srcFile, outFile);
+      if (compileResult.exitCode !== 0) {
+        // A compile error fails every case the same way.
+        return res.json({ results: stdins.map(() => compileResult), language: lang });
+      }
+      runOne = (input) => runBinary(outFile, [], { input });
+    } else {
+      const file = path.join(tmpDir, 'Main.java');
+      await fs.writeFile(file, code, 'utf8');
+      runOne = (input) => runJava(file, input);
+    }
+
+    const results = [];
+    for (const input of stdins) {
+      results.push(await runOne(input));
+    }
+    res.json({ results, language: lang });
+  } catch (err) {
+    console.error('[execute-batch] Unexpected error:', err.message);
+    res.status(500).json({ error: 'An unexpected server error occurred while running tests.' });
+  } finally {
+    releaseSlot();
+    if (tmpDir) fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+  }
+});
+
+app.post('/api/trace', requireAuth, executeLimiter, async (req, res) => {
+  const { language, code, stdin } = req.body;
+
+  if (!language || typeof language !== 'string') {
+    return res.status(400).json({ error: 'A valid language is required.' });
+  }
+  if (!code || typeof code !== 'string') {
+    return res.status(400).json({ error: 'Code is required.' });
+  }
+  if (code.length > MAX_CODE_LENGTH) {
+    return res.status(400).json({
+      error: `Code exceeds the maximum allowed length of ${MAX_CODE_LENGTH.toLocaleString()} characters.`,
+    });
+  }
+  if (stdin !== undefined && stdin !== null) {
+    if (typeof stdin !== 'string') {
+      return res.status(400).json({ error: 'stdin must be a string.' });
+    }
+    if (stdin.length > MAX_STDIN_LENGTH) {
+      return res.status(400).json({
+        error: `stdin exceeds the maximum allowed length of ${MAX_STDIN_LENGTH.toLocaleString()} characters.`,
+      });
+    }
+  }
+  const programInput = typeof stdin === 'string' ? stdin : '';
+
+  const lang = language.toLowerCase().trim();
+  if (lang !== 'python') {
+    return res.status(400).json({ error: 'Execution tracing currently supports Python only.' });
+  }
+
+  try {
+    await acquireSlot();
+  } catch (e) {
+    return res.status(503).json({
+      error: 'The server is currently busy with too many execution requests. Please try again in a moment.',
+      code: 'SERVER_BUSY',
+    });
+  }
+
+  let tmpDir;
+  try {
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'devspaxe-trace-'));
+    const userFile = path.join(tmpDir, 'script.py');
+    const tracerFile = path.join(tmpDir, '__tracer__.py');
+    await fs.writeFile(userFile, code, 'utf8');
+    await fs.writeFile(tracerFile, buildTracerScript(userFile), 'utf8');
+
+    const result = await runPython(tracerFile, programInput);
+    const { realOutput, trace, truncated } = splitTraceOutput(result.output);
+
+    res.json({
+      output: realOutput,
+      error: result.error,
+      exitCode: result.exitCode,
+      trace,
+      truncated,
+      language: lang,
+    });
+  } catch (err) {
+    console.error('[trace] Unexpected error:', err.message);
+    res.status(500).json({ error: 'An unexpected server error occurred while tracing.' });
+  } finally {
+    releaseSlot();
+    if (tmpDir) {
+      fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+});
+
+// ─── Interactive runs (the browser terminal's ./a.out, java Main) ─────────────
+// A program that asks and waits — scanf, cin, Scanner — needs its input while
+// it runs, not up front. POST /api/run starts one and answers with a stream of
+// newline-delimited JSON events ({type:'started',id} · {type:'out'|'err',data}
+// · {type:'exit',code}); POST /api/run/:id/input sends what the student typed
+// ({data} or {eof:true}); POST /api/run/:id/kill stops it. One at a time per
+// user, a few per server, and a program that sits idle is stopped.
+const RUNS = new Map(); // id → { child, userId, timers }
+const MAX_INTERACTIVE = 6;
+const RUN_IDLE_MS = 120_000;
+const RUN_MAX_MS = 10 * 60_000;
+const RUN_MAX_OUTPUT = 2 * 1024 * 1024;
+// C's stdout is fully buffered into a pipe, so "Enter a number: " would only
+// show after the program ended. Appended (so line numbers in errors stay right):
+const UNBUFFER_C = '\n#include <stdio.h>\n__attribute__((constructor)) static void devspaxe_unbuffered_stdout(void) { setvbuf(stdout, NULL, _IONBF, 0); }\n';
+
+app.post('/api/run', requireAuth, executeLimiter, async (req, res) => {
+  const { language, code } = req.body || {};
+  const lang = String(language || '').toLowerCase().trim();
+  if (!['c', 'cpp', 'c++', 'java'].includes(lang)) return res.status(400).json({ error: `Interactive runs support C, C++ and Java, not '${lang}'.` });
+  if (!code || typeof code !== 'string' || code.length > MAX_CODE_LENGTH) return res.status(400).json({ error: 'Code is required (and must be under the size limit).' });
+  const filename = typeof req.body.filename === 'string' && /^[A-Za-z_][\w-]*\.(java|cpp|cc|c)$/.test(req.body.filename) ? req.body.filename : null;
+  const progArgs = Array.isArray(req.body.args) ? req.body.args.filter((a) => typeof a === 'string' && a.length < 1000).slice(0, 32) : [];
+  for (const [id, r] of RUNS) if (r.userId === req.user.id) { try { r.child.kill('SIGKILL'); } catch { /* gone */ } RUNS.delete(id); }
+  if (RUNS.size >= MAX_INTERACTIVE) return res.status(503).json({ error: 'The server is running too many programs right now — try again in a moment.', code: 'SERVER_BUSY' });
+
+  res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+  const send = (event) => { if (!res.writableEnded) res.write(`${JSON.stringify(event)}\n`); };
+
+  let tmpDir;
+  try {
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'devspaxe-'));
+    let bin;
+    let binArgs;
+    if (lang === 'java') {
+      const java = toolchain.tool('java');
+      if (!java) { send({ type: 'err', data: `${toolchain.MISSING.java}\n` }); send({ type: 'exit', code: 127 }); return res.end(); }
+      const file = path.join(tmpDir, filename && filename.endsWith('.java') ? filename : 'Main.java');
+      await fs.writeFile(file, code, 'utf8');
+      bin = java.bin;
+      binArgs = [file, ...progArgs];
+    } else {
+      const isC = lang === 'c';
+      const src = path.join(tmpDir, isC ? 'main.c' : 'main.cpp');
+      const out = path.join(tmpDir, 'program');
+      await fs.writeFile(src, code + UNBUFFER_C, 'utf8');
+      const compiled = await (isC ? compileC(src, out) : compileCpp(src, out));
+      if (compiled.exitCode !== 0) {
+        send({ type: 'err', data: compiled.error || compiled.output });
+        send({ type: 'exit', code: compiled.exitCode || 1, compile: true });
+        return res.end();
+      }
+      bin = out;
+      binArgs = progArgs;
+    }
+
+    const id = crypto.randomUUID();
+    const child = spawn(RUN_WRAPPER, [bin, ...binArgs], { cwd: tmpDir, stdio: ['pipe', 'pipe', 'pipe'] });
+    const run = { child, userId: req.user.id, idle: null, hard: null, bytes: 0 };
+    RUNS.set(id, run);
+    const stop = (why) => { if (why) send({ type: 'err', data: `\n(${why})\n` }); try { child.kill('SIGKILL'); } catch { /* gone */ } };
+    const poke = () => { clearTimeout(run.idle); run.idle = setTimeout(() => stop(`stopped: no input or output for ${RUN_IDLE_MS / 1000}s`), RUN_IDLE_MS); };
+    run.poke = poke;
+    run.hard = setTimeout(() => stop(`stopped after ${RUN_MAX_MS / 60000} minutes`), RUN_MAX_MS);
+    poke();
+    send({ type: 'started', id });
+    const pipe = (stream, type) => stream.on('data', (d) => {
+      run.bytes += d.length;
+      if (run.bytes > RUN_MAX_OUTPUT) { stop('stopped: more than 2 MB of output'); return; }
+      poke();
+      send({ type, data: d.toString('utf8') });
+    });
+    pipe(child.stdout, 'out');
+    pipe(child.stderr, 'err');
+    child.stdin.on('error', () => {});
+    child.on('close', (codeNum, signal) => {
+      clearTimeout(run.idle);
+      clearTimeout(run.hard);
+      RUNS.delete(id);
+      send({ type: 'exit', code: codeNum ?? (signal ? 137 : 1) });
+      res.end();
+      fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+    });
+    req.on('close', () => { if (RUNS.has(id)) stop(); });
+  } catch (err) {
+    console.error('[run] Unexpected error:', err.message);
+    send({ type: 'err', data: 'An unexpected server error occurred.\n' });
+    send({ type: 'exit', code: 1 });
+    res.end();
+    if (tmpDir) fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+  }
+});
+
+const ownRun = (req, res) => {
+  const run = RUNS.get(req.params.id);
+  if (!run || run.userId !== req.user.id) { res.status(404).json({ error: 'That program isn’t running.' }); return null; }
+  return run;
+};
+app.post('/api/run/:id/input', requireAuth, (req, res) => {
+  const run = ownRun(req, res);
+  if (!run) return;
+  const data = typeof req.body?.data === 'string' ? req.body.data.slice(0, MAX_STDIN_LENGTH) : '';
+  run.poke?.();
+  if (data) run.child.stdin.write(data);
+  if (req.body?.eof) run.child.stdin.end();
+  res.json({ ok: true });
+});
+app.post('/api/run/:id/kill', requireAuth, (req, res) => {
+  const run = ownRun(req, res);
+  if (!run) return;
+  try { run.child.kill('SIGKILL'); } catch { /* gone */ }
+  res.json({ ok: true });
+});
+
 // ─── Start ────────────────────────────────────────────────────────────────────
 app.listen(PORT, () => {
   console.log(`DEVSPAXE server running on port ${PORT}`);
   console.log(`CORS allowed origins: ${ALLOWED_ORIGINS.join(', ')}`);
   console.log(`Execution queue: max ${MAX_CONCURRENT} concurrent jobs, ${QUEUE_TIMEOUT_MS / 1000}s timeout`);
   console.log(`Execution auth: ${supabaseAuthClient ? 'enabled' : 'DISABLED — set SUPABASE_URL/SUPABASE_ANON_KEY'}`);
+  const rt = toolchain.describe();
+  console.log(`Runtimes: C++ ${rt.cpp || 'NOT FOUND'} · Java ${rt.java || 'NOT FOUND'} · Python ${rt.python || 'NOT FOUND'}`);
 });

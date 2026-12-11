@@ -1,0 +1,46 @@
+import puppeteer from 'puppeteer-core';
+const browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH, headless: 'new' });
+const page = await browser.newPage(); await page.setViewport({ width: 1300, height: 1000 });
+const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+let fail = 0; const ok = (c, m) => { console.log(c ? 'PASS' : 'FAIL', m); if (!c) fail++; };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const nodes = () => page.evaluate(() => { const out = []; window.__editor.state.doc.descendants((n) => { if (n.type.name.startsWith('math')) out.push(`${n.type.name}:${n.attrs.latex}`); }); return out; });
+await page.goto(process.env.E2E_LAB + 'lab.html', { waitUntil: 'networkidle0' });
+await page.waitForSelector('.ProseMirror');
+await page.click('.ProseMirror p'); await page.keyboard.press('End');
+await page.keyboard.type(' Energy is $E=mc^2$ and it costs $5 and $10 today.');
+await wait(200);
+let n = await nodes();
+ok(n.includes('mathInline:E=mc^2'), 'typing $E=mc^2$ makes an inline formula: ' + n.join(', '));
+ok(await page.evaluate(() => /costs \$5 and \$10 today/.test(document.querySelector('.ProseMirror p').textContent)), 'money amounts ($5 and $10) stay as text');
+ok(await page.$('.ProseMirror .math-inline-node .katex'), 'rendered with KaTeX');
+// block: $$ + space
+await page.keyboard.press('Enter'); await page.keyboard.type('$$ ');
+await page.waitForSelector('.math-editor', { timeout: 5000 });
+ok(true, '$$ + space opens the formula editor');
+await page.waitForSelector('.math-editor math-field', { timeout: 30000 });
+await wait(400);
+await page.keyboard.type('x/2', { delay: 60 });
+await wait(200);
+const live = await page.$eval('.math-editor math-field', (f) => f.value);
+ok(/\\frac\{x\}\{2\}/.test(live), 'typing x/2 in the editor makes a fraction: ' + live);
+await page.$eval('.math-editor', (p) => p.scrollIntoView());
+await page.screenshot({ path: `${process.env.E2E_OUT}/math-editor.png` });
+await page.keyboard.press('Enter'); await wait(300);
+n = await nodes();
+ok(n.some((x) => /^mathBlock:\\frac\{x\}\{2\}/.test(x)) && !(await page.$('.math-editor')), 'Enter saves the display formula: ' + n.join(', '));
+// palette insert on an existing formula, then Esc cancels
+await page.click('.math-inline-node [role=button]'); await page.waitForSelector('.math-editor math-field'); await wait(300);
+await page.click('.math-editor button[title="Square root (sqrt)"]'); await wait(150);
+ok(/\\sqrt/.test(await page.$eval('.math-editor math-field', (f) => f.value)), 'palette inserts a square root');
+await page.keyboard.press('Escape'); await wait(200);
+n = await nodes();
+ok(n.includes('mathInline:E=mc^2') && !(await page.$('.math-editor')), 'Esc cancels, formula unchanged');
+// selection → formula
+await page.evaluate(() => { const ed = window.__editor; ed.chain().focus().insertContentAt(ed.state.doc.content.size - 1, { type: 'paragraph', content: [{ type: 'text', text: 'sqrt(b^2 - 4ac)' }] }).run(); const end = ed.state.doc.content.size - 1; ed.commands.setTextSelection({ from: end - 15, to: end }); ed.commands.insertInlineMath(); });
+await wait(200);
+n = await nodes();
+ok(n.includes('mathInline:\\sqrt{b^2 - 4ac}'), 'selected text becomes a formula: ' + n.slice(-1));
+await (await page.$('.ProseMirror')).screenshot({ path: `${process.env.E2E_OUT}/math-note.png`, clip: undefined });
+ok(!errors.length, 'no errors ' + errors.join(' | '));
+await browser.close(); process.exit(fail ? 1 : 0);

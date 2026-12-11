@@ -1,0 +1,5 @@
+# Netlify / Cloudflare Pages: cross-origin isolation for Web App blocks
+# (WebContainers). Same headers as vite.config.js and vercel.json.
+/*
+  Cross-Origin-Embedder-Policy: credentialless
+  Cross-Origin-Opener-Policy: same-origin

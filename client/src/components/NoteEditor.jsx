@@ -1,87 +1,74 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
-import {
-  Plus, Type, Code2, GitMerge, Trash2, GripVertical,
-  ChevronUp, ChevronDown, Loader2, FileText, Share2, Check, Globe, LayoutGrid, Network, Terminal, UserPlus, X, Box
-} from 'lucide-react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { Loader2, Share2, Check, Globe, UserPlus, X, Download, ListTree, Pin, PinOff, MoreHorizontal, Trash2, Network, CalendarCheck, CalendarPlus, CalendarX, ChevronRight, Keyboard, GraduationCap } from 'lucide-react';
+import { useContextMenu } from './contextMenuUtils';
 import { supabase } from '../lib/supabase';
 import * as api from '../lib/api';
-import TextBlock from './TextBlock';
-import CodeBlock from './CodeBlock';
-import DiagramBlock from './DiagramBlock';
-import PseudocodeBlock from './PseudocodeBlock';
-import ImageBlock from './ImageBlock';
-import WebProjectBlock from './WebProjectBlock';
-import { Image as ImageIcon } from 'lucide-react';
+import { exportMarkdown, exportJSON, exportPDF } from '../lib/exportNote';
+import TiptapNoteBody from './editor/TiptapNoteBody';
+import { useTutorState, toggleTutor } from '../lib/tutor/bus';
 
-export default function NoteEditor({ noteId, noteTitle, notebookTitle, isPublic, onTitleChange, onPrivacyChange, allNotes = [], onNavigateToNote, viewMode, onViewModeChange }) {
-  const [blocks, setBlocks] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [saveStatus, setSaveStatus] = useState('saved'); // saved | saving | error
+const loadTutor = () => import('./tutor/TutorRoot');
+
+/**
+ * Note chrome — title, sharing, export, save status — around the
+ * continuous-document body (TiptapNoteBody), which owns all content
+ * loading, saving and live collaboration. The old flat block-list editor
+ * this file used to render is gone.
+ */
+const OUTLINE_KEY = 'note_outline_open';
+const readOutlinePref = () => { try { return localStorage.getItem(OUTLINE_KEY) !== 'false'; } catch { return true; } };
+
+function relativeDay(iso) {
+  const days = Math.round((new Date(iso).getTime() - Date.now()) / 86400000);
+  if (days <= 0) return 'today';
+  if (days === 1) return 'tomorrow';
+  return `in ${days} days`;
+}
+
+/**
+ * `crumbs`: { subject: {id, title} | null, notebook: {id, title} | null } for the breadcrumb.
+ * `info`: this note's row from the all-notes list (pinned, review_at, review_step).
+ * `actions`: shell callbacks — goHome, openSubject, openNotebook, togglePin, trash,
+ *   openLocalGraph, addToReview, markReviewed, removeFromReview, showShortcuts.
+ * `features`: { study } — whether trash/pins/review exist in the database yet.
+ */
+export default function NoteEditor({ noteId, noteTitle, notebookTitle, isPublic, onTitleChange, onPrivacyChange, allNotes = [], onNavigateToNote, crumbs = {}, info = null, actions = {}, features = {} }) {
+  const { open: tutorOpen } = useTutorState();
+  const [outline, setOutline] = useState([]);
+  const [activeHeading, setActiveHeading] = useState(0);
+  const [outlineOpen, setOutlineOpen] = useState(readOutlinePref);
+  const moreMenu = useContextMenu();
+  const outlineMenu = useContextMenu();
   const [title, setTitle] = useState(noteTitle || 'Untitled Note');
-  const [showBlockMenu, setShowBlockMenu] = useState(false);
+  const [titleStatus, setTitleStatus] = useState('saved');
+  const [bodyStatus, setBodyStatus] = useState('saved');
   const [showShareModal, setShowShareModal] = useState(false);
+  const [showExportMenu, setShowExportMenu] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  // Authoritative note metadata (owner, privacy, parent notebook title),
-  // fetched by noteId alone — independent of whatever notebook list happens
-  // to be loaded in the sidebar. This is what makes a note opened from
-  // "Shared With Me" show its real title/owner instead of "Untitled Note".
   const [noteMeta, setNoteMeta] = useState(null);
   const [localIsPublic, setLocalIsPublic] = useState(!!isPublic);
 
-  // 'owner' | 'editor' | 'viewer' | null (still resolving). Defaults to a
-  // read-only posture until resolved so a viewer never gets a flash of
-  // editability that then locks mid-keystroke.
+  // 'owner' | 'editor' | 'viewer' | null (still resolving). Read-only until
+  // resolved so a viewer never gets a flash of editability.
   const [role, setRole] = useState(null);
   const readOnly = role !== 'owner' && role !== 'editor';
   const canManageSharing = role === 'owner';
 
-  // Collaborator states
   const [collaborators, setCollaborators] = useState([]);
   const [collabEmail, setCollabEmail] = useState('');
   const [collabRole, setCollabRole] = useState('editor');
   const [collabError, setCollabError] = useState('');
 
-  // Per-block save timers (Map<blockId, { timer, updates }>) — replaces a
-  // single shared timer that cancelled block A's pending save the instant
-  // you clicked into block B. Each block now debounces independently.
-  const saveTimersRef = useRef(new Map());
-  const pendingBlocksRef = useRef(new Set());
   const titleTimerRef = useRef(null);
   const pendingTitleRef = useRef(null);
-  const noteIdRef = useRef(noteId);
-  noteIdRef.current = noteId;
-  const readOnlyRef = useRef(readOnly);
-  readOnlyRef.current = readOnly;
+  const bodyApiRef = useRef(null);
 
-  // Load blocks when the note changes — intentionally depends on noteId
-  // ONLY. It previously also depended on noteTitle, so saving the title
-  // (which flows title -> parent -> back down as a new noteTitle prop)
-  // re-ran this effect and refetched blocks from the server, discarding
-  // any unsaved edit to a block made in the same moment.
-  useEffect(() => {
-    if (!noteId) return;
-    setLoading(true);
-    api.getBlocks(noteId)
-      .then(data => {
-        setBlocks(data);
-        setLoading(false);
-      })
-      .catch(err => {
-        console.error('Failed to load blocks:', err);
-        setLoading(false);
-      });
-  }, [noteId]);
-
-  // Load authoritative note metadata + resolve the caller's role for this
-  // note. Runs independently of the parent's `notes` list.
+  // Note metadata + the caller's role, by noteId alone (works for notes
+  // opened from "Shared with me" whose notebook isn't in this user's list).
   useEffect(() => {
     if (!noteId) return;
     let cancelled = false;
-    setRole(null); // back to the safe default while we resolve the new note
-    setNoteMeta(null);
-    setTitle(noteTitle || 'Untitled Note'); // instant paint while we fetch
-    setLocalIsPublic(!!isPublic);
 
     (async () => {
       let meta = null;
@@ -104,7 +91,7 @@ export default function NoteEditor({ noteId, noteTitle, notebookTitle, isPublic,
         }
         const collabs = await api.getCollaborators(noteId);
         if (cancelled) return;
-        const mine = collabs.find(c => c.user_id === user?.id);
+        const mine = collabs.find((c) => c.user_id === user?.id);
         setRole(mine ? mine.role : 'viewer');
       } catch (err) {
         console.error('Failed to resolve collaborator role:', err);
@@ -113,189 +100,55 @@ export default function NoteEditor({ noteId, noteTitle, notebookTitle, isPublic,
     })();
 
     return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [noteId]);
 
-  // Real-time Collaboration Subscription
-  useEffect(() => {
-    if (!noteId) return;
-
-    const channel = supabase.channel(`note-${noteId}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'blocks', filter: `note_id=eq.${noteId}` },
-        (payload) => {
-          setBlocks(currentBlocks => {
-            if (payload.eventType === 'INSERT') {
-              if (!currentBlocks.find(b => b.id === payload.new.id)) {
-                return [...currentBlocks, payload.new].sort((a, b) => a.order_index - b.order_index);
-              }
-              return currentBlocks;
-            } else if (payload.eventType === 'UPDATE') {
-              // If we have an unsaved local edit in flight for this block,
-              // don't let the echo of our own write (or a now-stale remote
-              // version) clobber what's currently in the editor.
-              if (pendingBlocksRef.current.has(payload.new.id)) {
-                return currentBlocks;
-              }
-              return currentBlocks.map(b => b.id === payload.new.id ? payload.new : b).sort((a, b) => a.order_index - b.order_index);
-            } else if (payload.eventType === 'DELETE') {
-              return currentBlocks.filter(b => b.id !== payload.old.id);
-            }
-            return currentBlocks;
-          });
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
+  const flushTitle = useCallback(() => {
+    if (!titleTimerRef.current) return;
+    clearTimeout(titleTimerRef.current);
+    titleTimerRef.current = null;
+    if (pendingTitleRef.current !== null) {
+      const t = pendingTitleRef.current;
+      pendingTitleRef.current = null;
+      api.renameNote(noteId, t).catch((err) => console.error('Flush title save failed:', err));
+    }
   }, [noteId]);
 
-  const maybeMarkSaved = useCallback(() => {
-    if (saveTimersRef.current.size === 0 && titleTimerRef.current === null) {
-      setSaveStatus('saved');
-    }
-  }, []);
-
-  // Autosave debounce — one independent timer per block.
-  const scheduleSave = useCallback((blockId, updates) => {
-    if (readOnlyRef.current) return;
-    setSaveStatus('saving');
-    pendingBlocksRef.current.add(blockId);
-
-    const timers = saveTimersRef.current;
-    const existing = timers.get(blockId);
-    if (existing) clearTimeout(existing.timer);
-
-    const timer = setTimeout(async () => {
-      timers.delete(blockId);
-      try {
-        await api.updateBlock(blockId, updates);
-        pendingBlocksRef.current.delete(blockId);
-        maybeMarkSaved();
-      } catch (err) {
-        console.error('Autosave failed:', err);
-        pendingBlocksRef.current.delete(blockId);
-        setSaveStatus('error');
-      }
-    }, 800);
-
-    timers.set(blockId, { timer, updates });
-  }, [maybeMarkSaved]);
-
-  // Flush every pending block/title save immediately — called on note
-  // switch and on tab close so a debounce window closing mid-edit can't
-  // silently drop the edit.
-  const flushPendingSaves = useCallback(() => {
-    const timers = saveTimersRef.current;
-    timers.forEach(({ timer, updates }, blockId) => {
-      clearTimeout(timer);
-      api.updateBlock(blockId, updates).catch(err => console.error('Flush save failed:', err));
-    });
-    timers.clear();
-    pendingBlocksRef.current.clear();
-
-    if (titleTimerRef.current) {
-      clearTimeout(titleTimerRef.current);
-      titleTimerRef.current = null;
-      if (pendingTitleRef.current !== null) {
-        api.renameNote(noteIdRef.current, pendingTitleRef.current).catch(err => console.error('Flush title save failed:', err));
-        pendingTitleRef.current = null;
-      }
-    }
-  }, []);
-
   useEffect(() => {
-    window.addEventListener('beforeunload', flushPendingSaves);
+    window.addEventListener('beforeunload', flushTitle);
     return () => {
-      window.removeEventListener('beforeunload', flushPendingSaves);
-      flushPendingSaves();
+      window.removeEventListener('beforeunload', flushTitle);
+      flushTitle();
     };
-  }, [flushPendingSaves, noteId]);
-
-  const handleBlockUpdate = useCallback((blockId, updates) => {
-    if (readOnlyRef.current) return;
-    setBlocks(prev => prev.map(b => b.id === blockId ? { ...b, ...updates } : b));
-    scheduleSave(blockId, updates);
-  }, [scheduleSave]);
-
-  const handleAddBlock = async (type, language = null) => {
-    if (readOnly) return;
-    setShowBlockMenu(false);
-    const orderIndex = blocks.length;
-    let content = {};
-    if (type === 'text') content = { text: '', format: 'paragraph' };
-    if (type === 'code') content = { text: '' };
-    if (type === 'diagram') content = { diagramType: 'stack', data: { items: ['TOP →', '', '', '', 'BOTTOM →'], title: 'Stack' } };
-    if (type === 'image') content = { url: '', align: 'center', scale: 100, caption: '', title: '' };
-    if (type === 'webproject') content = { template: 'vanilla', files: null };
-
-    try {
-      const newBlock = await api.createBlock(noteId, type, orderIndex, content, language || (type === 'code' ? 'javascript' : null));
-      setBlocks(prev => [...prev, newBlock]);
-    } catch (err) {
-      console.error('Failed to create block:', err);
-    }
-  };
-
-  const handleDeleteBlock = async (blockId) => {
-    if (readOnly) return;
-    try {
-      await api.deleteBlock(blockId);
-      setBlocks(prev => prev.filter(b => b.id !== blockId));
-    } catch (err) {
-      console.error('Failed to delete block:', err);
-    }
-  };
-
-  const handleMoveBlock = async (blockId, direction) => {
-    if (readOnly) return;
-    const idx = blocks.findIndex(b => b.id === blockId);
-    if (idx < 0) return;
-    const newIdx = direction === 'up' ? idx - 1 : idx + 1;
-    if (newIdx < 0 || newIdx >= blocks.length) return;
-
-    const newBlocks = [...blocks];
-    [newBlocks[idx], newBlocks[newIdx]] = [newBlocks[newIdx], newBlocks[idx]];
-    setBlocks(newBlocks);
-
-    try {
-      await api.reorderBlocks(noteId, newBlocks.map(b => b.id));
-    } catch (err) {
-      console.error('Failed to reorder blocks:', err);
-    }
-  };
+  }, [flushTitle]);
 
   const handleTitleChange = (newTitle) => {
     if (readOnly) return;
     setTitle(newTitle);
     pendingTitleRef.current = newTitle;
-    setSaveStatus('saving');
+    setTitleStatus('saving');
     if (titleTimerRef.current) clearTimeout(titleTimerRef.current);
     titleTimerRef.current = setTimeout(async () => {
       const t = pendingTitleRef.current;
       titleTimerRef.current = null;
+      pendingTitleRef.current = null;
       try {
         await api.renameNote(noteId, t);
-        pendingTitleRef.current = null;
-        onTitleChange && onTitleChange(t);
-        maybeMarkSaved();
+        onTitleChange?.(t);
+        setTitleStatus('saved');
       } catch (err) {
         console.error('Failed to save title:', err);
-        setSaveStatus('error');
+        setTitleStatus('error');
       }
     }, 800);
   };
 
   const handleTogglePrivacy = async () => {
-    if (!canManageSharing && role !== 'editor') return;
+    if (readOnly) return;
     try {
-      const newStatus = !localIsPublic;
-      await api.toggleNotePrivacy(noteId, newStatus);
-      setLocalIsPublic(newStatus);
-      onPrivacyChange && onPrivacyChange(newStatus);
+      const next = !localIsPublic;
+      await api.toggleNotePrivacy(noteId, next);
+      setLocalIsPublic(next);
+      onPrivacyChange?.(next);
     } catch (err) {
       console.error('Failed to toggle privacy:', err);
     }
@@ -309,14 +162,13 @@ export default function NoteEditor({ noteId, noteTitle, notebookTitle, isPublic,
     setTimeout(() => setCopied(false), 2000);
   };
 
-  // Fetch collaborators
-  useEffect(() => {
-    if (showShareModal && noteId) {
-      api.getCollaborators(noteId)
-        .then(data => setCollaborators(data))
-        .catch(err => console.error(err));
+  const openShareModal = () => {
+    const next = !showShareModal;
+    setShowShareModal(next);
+    if (next) {
+      api.getCollaborators(noteId).then(setCollaborators).catch((err) => console.error(err));
     }
-  }, [showShareModal, noteId]);
+  };
 
   const handleAddCollaborator = async (e) => {
     e.preventDefault();
@@ -324,7 +176,7 @@ export default function NoteEditor({ noteId, noteTitle, notebookTitle, isPublic,
     try {
       setCollabError('');
       const newCollab = await api.addCollaborator(noteId, collabEmail, collabRole);
-      if (newCollab) setCollaborators(prev => [...prev, newCollab]);
+      if (newCollab) setCollaborators((prev) => [...prev, newCollab]);
       setCollabEmail('');
     } catch (err) {
       setCollabError(err.message || 'Failed to add collaborator');
@@ -335,103 +187,248 @@ export default function NoteEditor({ noteId, noteTitle, notebookTitle, isPublic,
     if (!canManageSharing) return;
     try {
       await api.removeCollaborator(noteId, userId);
-      setCollaborators(prev => prev.filter(c => c.user_id !== userId));
+      setCollaborators((prev) => prev.filter((c) => c.user_id !== userId));
     } catch (err) {
       console.error('Failed to remove collaborator:', err);
     }
   };
 
-  if (!noteId) {
-    return null;
-  }
+  // Exports are dark unless light is picked (remembered in this browser).
+  const [exportTheme, setExportThemeState] = useState(() => {
+    try { return localStorage.getItem('export_theme') === 'light' ? 'light' : 'dark'; } catch { return 'dark'; }
+  });
+  const setExportTheme = (t) => {
+    setExportThemeState(t);
+    try { localStorage.setItem('export_theme', t); } catch { /* private mode */ }
+  };
+  const runExport = (fn) => {
+    setShowExportMenu(false);
+    const doc = bodyApiRef.current?.getDoc();
+    if (!doc) return;
+    fn(title, doc, (id) => bodyApiRef.current?.getBlock(id), { theme: exportTheme });
+  };
+
+  const toggleOutline = (e) => {
+    // Narrow screens have no room for the side panel: list the headings in a menu instead.
+    if (window.innerWidth < 1024) {
+      outlineMenu.open(e, outline.length
+        ? outline.map((h, i) => ({ label: `${'  '.repeat(h.level - 1)}${h.text || 'Untitled heading'}`, checked: i === activeHeading ? true : undefined, onSelect: () => bodyApiRef.current?.scrollToHeading(h.pos) }))
+        : [{ label: 'No headings yet — add one with Mod+Alt+1', disabled: true }]);
+      return;
+    }
+    setOutlineOpen((o) => {
+      try { localStorage.setItem(OUTLINE_KEY, String(!o)); } catch { /* private mode */ }
+      return !o;
+    });
+  };
+
+  const pinned = !!info?.pinned;
+  const inReview = !!info?.review_at;
+  const needsDb = !features.study;
+  const openMore = (e) => moreMenu.open(e, [
+    { label: pinned ? 'Unpin' : 'Pin to top', icon: pinned ? PinOff : Pin, disabled: needsDb || readOnly, onSelect: () => actions.togglePin?.(noteId, !pinned) },
+    '-',
+    !inReview && { label: 'Add to review', icon: CalendarPlus, disabled: needsDb || readOnly, onSelect: () => actions.addToReview?.(noteId) },
+    inReview && { label: 'Mark as reviewed', icon: CalendarCheck, onSelect: () => actions.markReviewed?.(info) },
+    inReview && { label: 'Stop reviewing', icon: CalendarX, onSelect: () => actions.removeFromReview?.(noteId) },
+    '-',
+    { label: 'Open local graph', icon: Network, onSelect: () => actions.openLocalGraph?.(noteId) },
+    { label: 'Keyboard shortcuts', icon: Keyboard, shortcut: '?', onSelect: () => actions.showShortcuts?.() },
+    '-',
+    { label: needsDb ? 'Move to trash (run the database update first)' : 'Move to trash', icon: Trash2, danger: true, disabled: needsDb || role !== 'owner', onSelect: () => actions.trash?.(noteId) },
+  ]);
+
+  if (!noteId) return null;
 
   const displayNotebookTitle = noteMeta?.notebooks?.title ?? notebookTitle;
+  const status = titleStatus === 'error' || bodyStatus === 'error'
+    ? 'error'
+    : titleStatus === 'saving' || bodyStatus === 'saving' ? 'saving' : 'saved';
 
   return (
-    <div className="flex-1 flex flex-col min-w-0 relative">
-      <div className="absolute inset-0 bg-noise opacity-5 pointer-events-none" />
-
-      {/* Editor Header */}
-      <header className="h-14 px-6 border-b border-app-border flex items-center justify-between shrink-0 bg-black/80 backdrop-blur-md relative z-10">
-        <div className="flex items-center gap-2 text-sm">
-          {displayNotebookTitle && <span className="text-gray-600 text-xs">{displayNotebookTitle}</span>}
-          {displayNotebookTitle && <span className="text-gray-700">/</span>}
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      <header className="relative z-20 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-divider bg-paper/90 px-6 backdrop-blur-md backdrop-saturate-150 supports-[backdrop-filter]:bg-paper/80">
+        <nav aria-label="Breadcrumb" className="flex min-w-0 items-center text-sm">
+          <ol className="flex min-w-0 items-center gap-1">
+            <li className="shrink-0">
+              <button type="button" onClick={actions.goHome} className="rounded px-1 py-0.5 text-xs text-ink-muted hover:bg-surface hover:text-ink">Home</button>
+            </li>
+            {crumbs.subject && (
+              <li className="flex min-w-0 shrink items-center gap-1">
+                <ChevronRight size={12} aria-hidden="true" className="shrink-0 text-ink-muted" />
+                <button type="button" onClick={() => actions.openSubject?.(crumbs.subject.id)} title={crumbs.subject.title}
+                  className="max-w-[10rem] truncate rounded px-1 py-0.5 text-xs text-ink-muted hover:bg-surface hover:text-ink">{crumbs.subject.title || 'Untitled subject'}</button>
+              </li>
+            )}
+            {(crumbs.notebook || displayNotebookTitle) && (
+              <li className="flex min-w-0 shrink items-center gap-1">
+                <ChevronRight size={12} aria-hidden="true" className="shrink-0 text-ink-muted" />
+                <button type="button" onClick={() => crumbs.notebook && actions.openNotebook?.(crumbs.notebook.id)} disabled={!crumbs.notebook} title={crumbs.notebook?.title || displayNotebookTitle}
+                  className="max-w-[12rem] truncate rounded px-1 py-0.5 text-xs text-ink-muted hover:bg-surface hover:text-ink disabled:hover:bg-transparent">{crumbs.notebook?.title || displayNotebookTitle}</button>
+              </li>
+            )}
+            <li className="flex min-w-0 flex-1 items-center gap-1" aria-current="page">
+              <ChevronRight size={12} aria-hidden="true" className="shrink-0 text-ink-muted" />
+              {pinned && <Pin size={12} aria-label="Pinned" className="shrink-0 text-accent" />}
           <input
-            className="bg-transparent text-primary-text text-sm font-medium outline-none min-w-[100px] placeholder-gray-600 disabled:opacity-70 disabled:cursor-default"
+            aria-label="Note title"
+            className="min-w-[100px] flex-1 bg-transparent text-sm font-medium text-ink outline-none placeholder:text-ink-muted disabled:cursor-default"
             value={title}
             onChange={(e) => handleTitleChange(e.target.value)}
-            placeholder="Note title..."
+            placeholder="Note title…"
             readOnly={readOnly}
             disabled={readOnly}
           />
-          {readOnly && role === 'viewer' && (
-            <span className="text-[10px] uppercase tracking-wider text-gray-600 border border-app-border-strong rounded px-1.5 py-0.5">View only</span>
+          {role === 'viewer' && (
+            <span className="shrink-0 rounded border border-divider-strong px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-ink-muted">View only</span>
           )}
-        </div>
-        <div className="flex items-center gap-3">
+          {inReview && (
+            <span className="shrink-0 rounded border border-divider px-1.5 py-0.5 text-[10px] text-ink-muted" title="Next review">Review {relativeDay(info.review_at)}</span>
+          )}
+            </li>
+          </ol>
+        </nav>
+
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleOutline}
+            aria-pressed={outlineOpen}
+            title="Outline — the note's headings"
+            className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${outlineOpen ? 'border-divider-strong bg-surface text-ink' : 'border-transparent text-ink-soft hover:border-divider-strong hover:text-ink'}`}
+          >
+            <ListTree size={14} aria-hidden="true" /> <span className="hidden sm:inline">Outline</span>
+          </button>
+          <button
+            type="button"
+            onClick={toggleTutor}
+            onMouseEnter={loadTutor}
+            onFocus={loadTutor}
+            aria-pressed={tutorOpen}
+            title="Spaxe AI — hints, error help and quizzes"
+            className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${tutorOpen ? 'border-divider-strong bg-surface text-ink' : 'border-transparent text-ink-soft hover:border-divider-strong hover:text-ink'}`}
+          >
+            <GraduationCap size={14} aria-hidden="true" /> <span className="hidden sm:inline">Spaxe AI</span>
+          </button>
+          {!needsDb && !readOnly && (
+            <button type="button" onClick={() => actions.togglePin?.(noteId, !pinned)} aria-pressed={pinned} aria-label={pinned ? 'Unpin note' : 'Pin note'} title={pinned ? 'Unpin' : 'Pin to the top of the navigator and home'}
+              className={`rounded-lg p-1.5 transition-colors ${pinned ? 'text-accent' : 'text-ink-muted hover:text-ink'}`}>
+              <Pin size={15} aria-hidden="true" />
+            </button>
+          )}
           <div className="relative">
             <button
-              onClick={() => setShowShareModal(!showShareModal)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${localIsPublic ? 'bg-primary/20 text-primary border border-primary/30' : 'bg-white/5 text-gray-400 hover:text-white border border-transparent hover:border-app-border-strong'}`}
+              type="button"
+              onClick={() => setShowExportMenu(!showExportMenu)}
+              aria-haspopup="menu"
+              aria-expanded={showExportMenu}
+              className="flex items-center gap-1.5 rounded-lg border border-transparent bg-surface px-3 py-1.5 text-xs font-medium text-ink-soft transition-colors hover:border-divider-strong hover:text-ink"
             >
-              {localIsPublic ? <Globe size={14} /> : <Share2 size={14} />}
+              <Download size={14} aria-hidden="true" /> Export
+            </button>
+            {showExportMenu && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setShowExportMenu(false)} />
+                <div role="menu" className="absolute right-0 top-full z-50 mt-2 w-52 rounded-xl border border-divider-strong bg-surface py-1 shadow-2xl">
+                  <div className="flex items-center justify-between gap-2 border-b border-divider px-3 pb-2 pt-1.5">
+                    <span className="text-[11px] text-ink-muted">Page</span>
+                    <div className="flex items-center gap-0.5 rounded-lg border border-divider bg-surface-sunk p-0.5" role="radiogroup" aria-label="Export theme">
+                      {[['dark', 'Dark'], ['light', 'Light']].map(([id, label]) => (
+                        <button key={id} type="button" role="radio" aria-checked={exportTheme === id} onClick={() => setExportTheme(id)}
+                          className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${exportTheme === id ? 'bg-primary/15 text-primary' : 'text-ink-muted hover:text-ink'}`}>{label}</button>
+                      ))}
+                    </div>
+                  </div>
+                  {[
+                    ['Markdown (.md)', exportMarkdown],
+                    ['JSON (.json)', exportJSON],
+                    ['PDF (print dialog)', exportPDF],
+                  ].map(([label, fn]) => (
+                    <button
+                      key={label}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => runExport(fn)}
+                      className="w-full px-3 py-2 text-left text-xs text-ink-soft transition-colors hover:bg-surface-sunk hover:text-primary"
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className="relative">
+            <button
+              type="button"
+              onClick={openShareModal}
+              aria-haspopup="dialog"
+              aria-expanded={showShareModal}
+              className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${localIsPublic ? 'border-primary/30 bg-primary/15 text-primary' : 'border-transparent bg-surface text-ink-soft hover:border-divider-strong hover:text-ink'}`}
+            >
+              {localIsPublic ? <Globe size={14} aria-hidden="true" /> : <Share2 size={14} aria-hidden="true" />}
               Share
             </button>
             {showShareModal && (
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setShowShareModal(false)} />
-                <div className="absolute top-full right-0 mt-2 w-80 bg-surface-hover border border-app-border-strong rounded-xl shadow-2xl p-4 z-50">
-                  <h4 className="text-primary-text font-medium mb-1">Share to Web</h4>
-                  <p className="text-xs text-gray-500 mb-4">Anyone with the link can view this note and run its code.</p>
+                <div role="dialog" aria-label="Share note" className="absolute right-0 top-full z-50 mt-2 w-80 rounded-xl border border-divider-strong bg-surface p-4 shadow-2xl">
+                  <h4 className="mb-1 font-medium text-ink">Share to web</h4>
+                  <p className="mb-4 text-xs text-ink-muted">Anyone with the link can view this note and run its code.</p>
 
-                  <div className="flex items-center justify-between mb-4">
-                    <span className="text-sm text-gray-300">Public Access</span>
+                  <div className="mb-4 flex items-center justify-between">
+                    <span className="text-sm text-ink-soft">Public access</span>
                     <button
+                      type="button"
+                      role="switch"
+                      aria-checked={localIsPublic}
+                      aria-label="Public access"
                       onClick={handleTogglePrivacy}
-                      disabled={role === 'viewer'}
-                      className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${localIsPublic ? 'bg-primary' : 'bg-gray-600'}`}
+                      disabled={readOnly}
+                      className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${localIsPublic ? 'bg-primary' : 'bg-divider-strong'}`}
                     >
-                      <span className={`inline-block h-3 w-3 transform rounded-full bg-app-bg transition-transform ${localIsPublic ? 'translate-x-5' : 'translate-x-1'}`} />
+                      <span className={`inline-block h-3 w-3 rounded-full bg-paper transition-transform ${localIsPublic ? 'translate-x-5' : 'translate-x-1'}`} />
                     </button>
                   </div>
 
                   {localIsPublic && (
-                    <div className="flex items-center gap-2 mb-6">
+                    <div className="mb-6 flex items-center gap-2">
                       <input
                         readOnly
+                        aria-label="Public link"
                         value={shareUrl}
-                        className="flex-1 bg-app-bg border border-app-border-strong rounded px-2 py-1.5 text-[10px] text-gray-400 font-mono outline-none"
+                        className="flex-1 rounded border border-divider-strong bg-paper px-2 py-1.5 font-mono text-[10px] text-ink-soft outline-none"
                       />
-                      <button
-                        onClick={handleCopyLink}
-                        className="p-1.5 bg-white/10 hover:bg-white/20 rounded text-primary-text transition-colors"
-                      >
-                        {copied ? <Check size={14} className="text-green-400" /> : <Share2 size={14} />}
+                      <button type="button" onClick={handleCopyLink} aria-label="Copy link" className="rounded bg-surface-sunk p-1.5 text-ink transition-colors hover:bg-divider">
+                        {copied ? <Check size={14} className="text-green-500" /> : <Share2 size={14} />}
                       </button>
                     </div>
                   )}
 
-                  <hr className="border-app-border mb-4" />
+                  <hr className="mb-4 border-divider" />
 
-                  <h4 className="text-primary-text font-medium mb-1">Collaborators</h4>
-                  <p className="text-xs text-gray-500 mb-4">
+                  <h4 className="mb-1 font-medium text-ink">Collaborators</h4>
+                  <p className="mb-4 text-xs text-ink-muted">
                     {canManageSharing ? 'Invite others to view or edit this note.' : 'Only the note owner can manage collaborators.'}
                   </p>
 
                   {canManageSharing && (
-                    <form onSubmit={handleAddCollaborator} className="flex flex-col gap-2 mb-4">
+                    <form onSubmit={handleAddCollaborator} className="mb-4 flex flex-col gap-2">
                       <div className="flex gap-2">
                         <input
                           type="email"
-                          placeholder="Email address..."
+                          aria-label="Collaborator email"
+                          placeholder="Email address…"
                           value={collabEmail}
                           onChange={(e) => setCollabEmail(e.target.value)}
-                          className="flex-1 bg-app-bg border border-app-border-strong rounded px-2 py-1.5 text-xs text-primary-text outline-none focus:border-primary/50"
+                          className="flex-1 rounded border border-divider-strong bg-paper px-2 py-1.5 text-xs text-ink outline-none focus:border-primary/50"
                         />
                         <select
+                          aria-label="Collaborator role"
                           value={collabRole}
                           onChange={(e) => setCollabRole(e.target.value)}
-                          className="bg-app-bg border border-app-border-strong rounded px-2 py-1.5 text-xs text-primary-text outline-none"
+                          className="rounded border border-divider-strong bg-paper px-2 py-1.5 text-xs text-ink outline-none"
                         >
                           <option value="viewer">Viewer</option>
                           <option value="editor">Editor</option>
@@ -440,219 +437,96 @@ export default function NoteEditor({ noteId, noteTitle, notebookTitle, isPublic,
                       <button
                         type="submit"
                         disabled={!collabEmail}
-                        className="flex items-center justify-center gap-2 w-full bg-primary/20 text-primary border border-primary/30 rounded py-1.5 text-xs font-medium hover:bg-primary/30 disabled:opacity-50 transition-colors"
+                        className="flex w-full items-center justify-center gap-2 rounded border border-primary/30 bg-primary/15 py-1.5 text-xs font-medium text-primary transition-colors hover:bg-primary/25 disabled:opacity-50"
                       >
-                        <UserPlus size={14} /> Add Collaborator
+                        <UserPlus size={14} aria-hidden="true" /> Add collaborator
                       </button>
-                      {collabError && <p className="text-red-400 text-xs mt-1">{collabError}</p>}
+                      {collabError && <p role="alert" className="mt-1 text-xs text-danger">{collabError}</p>}
                     </form>
                   )}
 
                   {collaborators.length > 0 && (
-                    <div className="space-y-2 mt-4 max-h-40 overflow-y-auto pr-1 custom-scrollbar">
-                      {collaborators.map(c => (
-                        <div key={c.user_id} className="flex items-center justify-between bg-black/20 p-2 rounded border border-app-border">
-                          <div className="flex flex-col min-w-0">
-                            <span className="text-xs text-primary-text truncate">{c.profiles?.email}</span>
-                            <span className="text-[10px] text-gray-500 capitalize">{c.role}</span>
+                    <ul className="mt-4 max-h-40 space-y-2 overflow-y-auto pr-1">
+                      {collaborators.map((c) => (
+                        <li key={c.user_id} className="flex items-center justify-between rounded border border-divider bg-paper p-2">
+                          <div className="flex min-w-0 flex-col">
+                            <span className="truncate text-xs text-ink">{c.profiles?.email}</span>
+                            <span className="text-[10px] capitalize text-ink-muted">{c.role}</span>
                           </div>
                           {canManageSharing && (
                             <button
+                              type="button"
                               onClick={() => handleRemoveCollaborator(c.user_id)}
-                              className="p-1 text-gray-500 hover:text-red-400 hover:bg-red-400/10 rounded transition-colors"
-                              title="Remove collaborator"
+                              aria-label={`Remove ${c.profiles?.email || 'collaborator'}`}
+                              className="rounded p-1 text-ink-muted transition-colors hover:bg-danger-wash hover:text-danger"
                             >
                               <X size={14} />
                             </button>
                           )}
-                        </div>
+                        </li>
                       ))}
-                    </div>
+                    </ul>
                   )}
                 </div>
               </>
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 text-xs text-gray-500 border-l border-app-border-strong pl-3">
-            {saveStatus === 'saving' && <><Loader2 size={12} className="animate-spin" /> Saving...</>}
-            {saveStatus === 'saved' && <><div className="w-1.5 h-1.5 rounded-full bg-green-500" /> Saved</>}
-            {saveStatus === 'error' && <><div className="w-1.5 h-1.5 rounded-full bg-red-500" /> Error</>}
+          <button type="button" onClick={openMore} aria-haspopup="menu" aria-label="More note actions" title="More"
+            className="rounded-lg p-1.5 text-ink-muted transition-colors hover:bg-surface hover:text-ink">
+            <MoreHorizontal size={16} aria-hidden="true" />
+          </button>
+
+          <div role="status" aria-live="polite" className="flex items-center gap-1.5 border-l border-divider-strong pl-3 text-xs text-ink-muted">
+            {status === 'saving' && <><Loader2 size={12} className="animate-spin" aria-hidden="true" /> Saving…</>}
+            {status === 'saved' && <><span className="h-1.5 w-1.5 rounded-full bg-green-500" aria-hidden="true" /> Saved</>}
+            {status === 'error' && <><span className="h-1.5 w-1.5 rounded-full bg-danger" aria-hidden="true" /> Save failed</>}
           </div>
         </div>
       </header>
 
-      {/* Editor Content */}
-      <div className="flex-1 overflow-y-auto p-6 relative z-10">
-        <div className="max-w-3xl mx-auto space-y-4">
-          {loading ? (
-            <div className="flex justify-center py-12">
-              <Loader2 size={24} className="animate-spin text-gray-500" />
-            </div>
-          ) : (
-            <>
-              {blocks.map((block, i) => (
-                <div key={block.id} className="group relative">
-                  {/* Block Controls */}
-                  {!readOnly && (
-                    <div className="absolute -left-10 top-2 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center gap-0.5 z-10">
-                      <button
-                        onClick={() => handleMoveBlock(block.id, 'up')}
-                        disabled={i === 0}
-                        className="p-0.5 text-gray-600 hover:text-gray-300 disabled:opacity-30 transition-colors"
-                      >
-                        <ChevronUp size={12} />
-                      </button>
-                      <button className="p-0.5 text-gray-600 cursor-grab">
-                        <GripVertical size={12} />
-                      </button>
-                      <button
-                        onClick={() => handleMoveBlock(block.id, 'down')}
-                        disabled={i === blocks.length - 1}
-                        className="p-0.5 text-gray-600 hover:text-gray-300 disabled:opacity-30 transition-colors"
-                      >
-                        <ChevronDown size={12} />
-                      </button>
-                    </div>
-                  )}
-
-                  {/* Delete Button */}
-                  {!readOnly && (
+      <div className="flex min-h-0 flex-1">
+        {outlineOpen && (
+          <aside aria-label="Outline" className="hidden w-60 shrink-0 flex-col border-r border-divider lg:flex">
+            <p className="label shrink-0 px-4 pb-2 pt-5">Outline</p>
+            {outline.length === 0 ? (
+              <p className="px-4 text-[12px] leading-relaxed text-ink-muted">Headings you add (type <kbd className="mono">#</kbd> and a space, or use the toolbar) appear here, so you can jump around the note.</p>
+            ) : (
+              <ol className="min-h-0 flex-1 overflow-y-auto pb-6">
+                {outline.map((h, i) => (
+                  <li key={`${h.pos}-${i}`}>
                     <button
-                      onClick={() => handleDeleteBlock(block.id)}
-                      className="absolute -right-10 top-2 opacity-0 group-hover:opacity-100 transition-opacity p-1 text-gray-600 hover:text-red-400 z-10"
-                      title="Delete block"
+                      type="button"
+                      onClick={() => bodyApiRef.current?.scrollToHeading(h.pos)}
+                      aria-current={i === activeHeading ? 'location' : undefined}
+                      style={{ paddingLeft: 16 + (h.level - 1) * 14 }}
+                      className={`block w-full truncate border-l-2 py-1.5 pr-3 text-left text-[13px] transition-colors ${
+                        i === activeHeading ? 'border-accent bg-accent-wash text-accent' : 'border-transparent text-ink-soft hover:bg-surface hover:text-ink'
+                      } ${h.level === 1 ? 'font-medium' : ''}`}
                     >
-                      <Trash2 size={12} />
+                      {h.text || <span className="italic text-ink-muted">Untitled heading</span>}
                     </button>
-                  )}
-
-                  {/* Block Content */}
-                  {block.type === 'text' && (
-                    <TextBlock
-                      block={block}
-                      onUpdate={(updates) => handleBlockUpdate(block.id, updates)}
-                      allNotes={allNotes}
-                      onLinkClick={onNavigateToNote}
-                      readOnly={readOnly}
-                    />
-                  )}
-                  {block.type === 'code' && (
-                    <CodeBlock block={block} allBlocks={blocks} onUpdate={(updates) => handleBlockUpdate(block.id, updates)} readOnly={readOnly} />
-                  )}
-                  {block.type === 'diagram' && (
-                    <DiagramBlock block={block} onUpdate={(updates) => handleBlockUpdate(block.id, updates)} readOnly={readOnly} />
-                  )}
-                  {block.type === 'pseudocode' && (
-                    <PseudocodeBlock block={block} onUpdate={(updates) => handleBlockUpdate(block.id, updates)} readOnly={readOnly} />
-                  )}
-                  {block.type === 'image' && (
-                    <ImageBlock block={block} onUpdate={(updates) => handleBlockUpdate(block.id, updates)} readOnly={readOnly} />
-                  )}
-                  {block.type === 'webproject' && (
-                    <WebProjectBlock block={block} onUpdate={(updates) => handleBlockUpdate(block.id, updates)} readOnly={readOnly} />
-                  )}
-                </div>
-              ))}
-
-              {/* Add Block Button */}
-              {!readOnly && (
-                <div className="flex justify-center pt-4 relative">
-                  <div className="relative">
-                    <button
-                      onClick={() => setShowBlockMenu(!showBlockMenu)}
-                      className="flex items-center gap-2 px-4 py-2 text-xs text-gray-500 hover:text-primary border border-dashed border-app-border-strong hover:border-primary/30 rounded-xl transition-all"
-                    >
-                      <Plus size={14} /> Add block
-                    </button>
-
-                    {showBlockMenu && (
-                      <>
-                        <div className="fixed inset-0 z-40" onClick={() => setShowBlockMenu(false)} />
-                        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 bg-surface-hover border border-app-border-strong rounded-xl shadow-2xl py-2 px-1 z-50 flex gap-1 min-w-[280px]">
-                          <button
-                            onClick={() => handleAddBlock('text')}
-                            className="flex-1 flex flex-col items-center gap-1.5 px-3 py-3 text-gray-300 hover:text-primary hover:bg-surface-hover rounded-lg transition-colors"
-                          >
-                            <Type size={18} />
-                            <span className="text-[10px] font-medium">Text</span>
-                          </button>
-                          <button
-                            onClick={() => handleAddBlock('code')}
-                            className="flex-1 flex flex-col items-center gap-1.5 px-3 py-3 text-gray-300 hover:text-primary hover:bg-surface-hover rounded-lg transition-colors"
-                          >
-                            <Code2 size={18} />
-                            <span className="text-[10px] font-medium">Code</span>
-                          </button>
-                          <button
-                            onClick={() => handleAddBlock('diagram')}
-                            className="flex-1 flex flex-col items-center gap-1.5 px-3 py-3 text-gray-300 hover:text-primary hover:bg-surface-hover rounded-lg transition-colors"
-                          >
-                            <GitMerge size={18} />
-                            <span className="text-[10px] font-medium">Diagram</span>
-                          </button>
-                          <button
-                            onClick={() => handleAddBlock('pseudocode')}
-                            className="flex-1 flex flex-col items-center gap-1.5 px-3 py-3 text-gray-300 hover:text-primary hover:bg-surface-hover rounded-lg transition-colors"
-                          >
-                            <Terminal size={18} />
-                            <span className="text-[10px] font-medium">Pseudocode</span>
-                          </button>
-                          <button
-                            onClick={() => handleAddBlock('image')}
-                            className="flex-1 flex flex-col items-center gap-1.5 px-3 py-3 text-gray-300 hover:text-primary hover:bg-surface-hover rounded-lg transition-colors"
-                          >
-                            <ImageIcon size={18} />
-                            <span className="text-[10px] font-medium">Image</span>
-                          </button>
-                          <button
-                            onClick={() => handleAddBlock('webproject')}
-                            className="flex-1 flex flex-col items-center gap-1.5 px-3 py-3 text-gray-300 hover:text-primary hover:bg-surface-hover rounded-lg transition-colors"
-                          >
-                            <Box size={18} />
-                            <span className="text-[10px] font-medium">Web App</span>
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* Empty state for new notes */}
-              {blocks.length === 0 && !loading && (
-                <div className="text-center py-12">
-                  <p className="text-gray-600 text-sm mb-4">
-                    {readOnly ? 'This note is empty.' : 'This note is empty. Add your first block to start.'}
-                  </p>
-                  {!readOnly && (
-                    <div className="flex justify-center gap-3">
-                      <button onClick={() => handleAddBlock('text')} className="flex items-center gap-1.5 px-3 py-2 text-xs text-gray-400 border border-app-border-strong rounded-lg hover:border-primary/30 hover:text-primary transition-all">
-                        <Type size={14} /> Text
-                      </button>
-                      <button onClick={() => handleAddBlock('code')} className="flex items-center gap-1.5 px-3 py-2 text-xs text-gray-400 border border-app-border-strong rounded-lg hover:border-primary/30 hover:text-primary transition-all">
-                        <Code2 size={14} /> Code
-                      </button>
-                      <button onClick={() => handleAddBlock('diagram')} className="flex items-center gap-1.5 px-3 py-2 text-xs text-gray-400 border border-app-border-strong rounded-lg hover:border-primary/30 hover:text-primary transition-all">
-                        <GitMerge size={14} /> Diagram
-                      </button>
-                      <button onClick={() => handleAddBlock('pseudocode')} className="flex items-center gap-1.5 px-3 py-2 text-xs text-gray-400 border border-app-border-strong rounded-lg hover:border-primary/30 hover:text-primary transition-all">
-                        <Terminal size={14} /> Pseudocode
-                      </button>
-                      <button onClick={() => handleAddBlock('image')} className="flex items-center gap-1.5 px-3 py-2 text-xs text-gray-400 border border-app-border-strong rounded-lg hover:border-primary/30 hover:text-primary transition-all">
-                        <ImageIcon size={14} /> Image
-                      </button>
-                      <button onClick={() => handleAddBlock('webproject')} className="flex items-center gap-1.5 px-3 py-2 text-xs text-gray-400 border border-app-border-strong rounded-lg hover:border-primary/30 hover:text-primary transition-all">
-                        <Box size={14} /> Web App
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
-            </>
-          )}
-        </div>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </aside>
+        )}
+        <TiptapNoteBody
+          key={noteId}
+          noteId={noteId}
+          readOnly={readOnly}
+          allNotes={allNotes}
+          onNavigateToNote={onNavigateToNote}
+          onSaveStatusChange={setBodyStatus}
+          onOutlineChange={setOutline}
+          onActiveHeadingChange={setActiveHeading}
+          apiRef={bodyApiRef}
+          tutor
+        />
       </div>
+      {moreMenu.element}
+      {outlineMenu.element}
     </div>
   );
 }

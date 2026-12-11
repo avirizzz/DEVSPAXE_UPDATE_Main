@@ -1,0 +1,711 @@
+[
+  {
+    "name": "search_notes",
+    "description": "Search the student's notes by text. Returns matching note ids and titles.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Words to search for."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8,
+          "description": "Max results (default 5)."
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "related_notes",
+    "description": "List notes linked to or similar to a note.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "noteId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "Id of the note."
+        }
+      },
+      "required": [
+        "noteId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "open_note",
+    "description": "Open a note in the editor.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "noteId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "Id of the note to open."
+        }
+      },
+      "required": [
+        "noteId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "open_subject",
+    "description": "Open a subject.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "subjectId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "Id of the subject."
+        }
+      },
+      "required": [
+        "subjectId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "open_notebook",
+    "description": "Open a notebook.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "notebookId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "Id of the notebook."
+        }
+      },
+      "required": [
+        "notebookId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "open_view",
+    "description": "Switch to an app view.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "view": {
+          "type": "string",
+          "enum": [
+            "home",
+            "graph",
+            "settings",
+            "trash"
+          ],
+          "description": "View to show."
+        }
+      },
+      "required": [
+        "view"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_due",
+    "description": "List notes due for review.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "description": "Max results (default 5)."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_subject",
+    "description": "Create a new subject.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Subject title."
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_notebook",
+    "description": "Create a notebook, optionally inside a subject.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Notebook title."
+        },
+        "subjectId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "Subject to put it in."
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_note",
+    "description": "Create a note in a notebook, optionally with outline headings.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Note title."
+        },
+        "notebookId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "Notebook to put it in."
+        },
+        "outline": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 12,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "description": "Section headings for the note."
+        }
+      },
+      "required": [
+        "title",
+        "notebookId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "rename",
+    "description": "Rename a note, notebook or subject.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "note",
+            "notebook",
+            "subject"
+          ],
+          "description": "What to rename."
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "Id of the item."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "New title."
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "title"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "move_note",
+    "description": "Move a note to another notebook.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "noteId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "Id of the note."
+        },
+        "notebookId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "Destination notebook."
+        }
+      },
+      "required": [
+        "noteId",
+        "notebookId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "pin_note",
+    "description": "Pin or unpin a note.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "noteId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "Id of the note."
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "true to pin, false to unpin."
+        }
+      },
+      "required": [
+        "noteId",
+        "pinned"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "add_to_review",
+    "description": "Add a note to spaced review.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "noteId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "Id of the note."
+        }
+      },
+      "required": [
+        "noteId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "mark_reviewed",
+    "description": "Mark a due note as reviewed.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "noteId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "Id of the note."
+        },
+        "hard": {
+          "type": "boolean",
+          "description": "true if recall was hard."
+        }
+      },
+      "required": [
+        "noteId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "remove_from_review",
+    "description": "Remove a note from spaced review.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "noteId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "Id of the note."
+        }
+      },
+      "required": [
+        "noteId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "trash_note",
+    "description": "Move a note to the trash (the user confirms in the app).",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "noteId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "Id of the note."
+        }
+      },
+      "required": [
+        "noteId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "start_quiz",
+    "description": "Start a quiz on a note.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "noteId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "Id of the note."
+        }
+      },
+      "required": [
+        "noteId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "summarise_recent",
+    "description": "Summarise what the student worked on recently.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 14,
+          "description": "How many days back."
+        }
+      },
+      "required": [
+        "days"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "suggest_next",
+    "description": "Suggest what to study next.",
+    "parameters": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_pinned",
+    "description": "List pinned notes.",
+    "parameters": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "recent_notes",
+    "description": "List notes edited recently, newest first.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30,
+          "description": "Look back this many days (default 7)."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "day": {
+          "type": "string",
+          "enum": [
+            "today",
+            "yesterday"
+          ],
+          "description": "A calendar day instead of days."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_trash",
+    "description": "List what is in the trash, optionally matching a title.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "restore_from_trash",
+    "description": "Restore a trashed note or notebook by id, or by title query.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "note",
+            "notebook"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "find_duplicates",
+    "description": "Find notes, notebooks or subjects with the same or near-same title.",
+    "parameters": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "find_empty",
+    "description": "Find empty notes, notebooks with no notes and subjects with no notebooks.",
+    "parameters": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "copy_notes",
+    "description": "Copy notes into an existing notebook.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "noteIds": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          }
+        },
+        "notebookId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        }
+      },
+      "required": [
+        "noteIds",
+        "notebookId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "duplicate_note",
+    "description": "Make a copy of a note in its own notebook.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "noteId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        }
+      },
+      "required": [
+        "noteId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "move_notes",
+    "description": "Move several notes to another notebook.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "noteIds": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          }
+        },
+        "notebookId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        }
+      },
+      "required": [
+        "noteIds",
+        "notebookId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "move_notebook",
+    "description": "Move a notebook into another subject.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "notebookId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "subjectId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        }
+      },
+      "required": [
+        "notebookId",
+        "subjectId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "group_into_new",
+    "description": "Make a new notebook from notes, or a new subject from notebooks.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "notebook",
+            "subject"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Name of the new notebook or subject."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "copy",
+            "move"
+          ],
+          "description": "Notebook only: copy (default) or move the notes."
+        },
+        "noteIds": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "description": "kind notebook."
+        },
+        "notebookIds": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "description": "kind subject; always moved."
+        },
+        "subjectId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "Existing subject for the new notebook."
+        },
+        "newSubjectTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "New subject for the new notebook."
+        }
+      },
+      "required": [
+        "kind",
+        "title"
+      ],
+      "additionalProperties": false
+    }
+  }
+]

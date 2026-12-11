@@ -1,0 +1,72 @@
+import puppeteer from 'puppeteer-core';
+const browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH, headless: 'new' });
+const page = await browser.newPage(); await page.setViewport({ width: 1300, height: 1100 });
+const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+let fail = 0; const ok = (c, m) => { console.log(c ? 'PASS' : 'FAIL', m); if (!c) fail++; };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+await page.goto(process.env.E2E_LAB + 'lab.html', { waitUntil: 'networkidle0' });
+const pl = await page.waitForSelector('[data-type=pipelineEmbed]');
+await page.waitForFunction(() => document.querySelector('[data-type=pipelineEmbed] .monaco-editor'), { timeout: 20000 });
+const head = await pl.evaluate((b) => b.textContent.slice(0, 80));
+ok(/Valid · 4 jobs/.test(head), 'template is valid: ' + head);
+const graph = await pl.$$eval('[aria-label="Jobs, in the order they run"] button', (bs) => bs.map((b) => b.textContent));
+ok(graph.length === 4 && /if: github.ref/.test(graph[3]), 'job graph in order, deploy shows its if: ' + graph.map((g) => g.slice(0, 12)).join(' | '));
+const btn = async (label) => (await pl.$(`xpath/.//button[normalize-space()="${label}"]`));
+// simulate
+await (await btn('Simulate')).click(); await wait(300);
+await (await btn('Skip to end')).click(); await wait(200);
+let jobs = await pl.$$eval('[aria-label="Jobs in this run"] button', (bs) => bs.map((b) => `${b.querySelector('svg')?.getAttribute('aria-label')}:${b.textContent.trim()}`).filter((t) => /Passed|Failed|Skipped|Queued|Running/.test(t)));
+console.log(jobs.join('  '));
+ok(jobs.length === 4 && jobs.every((j) => j.startsWith('Passed')), 'simulated run on main: all 4 jobs pass');
+// make npm test fail
+await pl.evaluate(() => { [...document.querySelectorAll('[data-type=pipelineEmbed] [aria-label="Jobs in this run"] button')].find((b) => /^test/.test(b.textContent.trim()))?.click(); });
+await wait(200);
+const failBtn = await pl.$('xpath/.//summary[contains(., "Run npm test")]//button');
+await failBtn.click(); await wait(300);
+await (await btn('Skip to end'))?.click().catch(() => {}); await wait(300);
+jobs = await pl.$$eval('[aria-label="Jobs in this run"] button', (bs) => bs.map((b) => `${b.querySelector('svg')?.getAttribute('aria-label')}:${b.textContent.trim().replace(/\d+s$/, '')}`).filter((t) => /Passed|Failed|Skipped/.test(t)));
+console.log(jobs.join('  '));
+ok(jobs.includes('Failed:test') && jobs.includes('Passed:lint') && jobs.includes('Skipped:build') && jobs.includes('Skipped:deploy'), 'failing test → build and deploy skipped, lint still passes');
+// branch feature → deploy skipped by if
+await pl.evaluate(() => window.__store.patch('pl1', { content: { ...window.__store.get('pl1').content, failSteps: [], branch: 'feature/login', event: 'pull_request' } })); await wait(200);
+await (await btn('Simulate')).click(); await wait(200); await (await btn('Skip to end'))?.click().catch(() => {}); await wait(300);
+jobs = await pl.$$eval('[aria-label="Jobs in this run"] button', (bs) => bs.map((b) => `${b.querySelector('svg')?.getAttribute('aria-label')}:${b.textContent.trim().replace(/\d+s$/, '')}`).filter((t) => /Passed|Failed|Skipped/.test(t)));
+ok(jobs.includes('Skipped:deploy') && jobs.includes('Passed:build'), 'pull_request from a feature branch: deploy skipped by its if: ' + jobs.join(' '));
+await pl.evaluate(() => { [...document.querySelectorAll('[data-type=pipelineEmbed] [aria-label="Jobs in this run"] button')].find((b) => /deploy/.test(b.textContent))?.click(); }); await wait(150);
+ok(await pl.evaluate((b) => /if: github\.ref == 'refs\/heads\/main'` was false/.test(b.textContent)), 'explains why deploy was skipped');
+// broken yaml
+const good = await page.evaluate(() => window.__store.get('pl1').content.yaml);
+await page.evaluate(() => window.__store.patch('pl1', { content: { ...window.__store.get('pl1').content, yaml: window.__store.get('pl1').content.yaml.replace('runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: npm ci\n      - run: npm run lint', 'steps:\n      - run: npm run lint') } }));
+await wait(300);
+const probs = await pl.$$eval('[aria-label="Problems in this pipeline"] [role=listitem]', (ls) => ls.map((l) => l.textContent));
+console.log(probs);
+ok(probs.some((p) => /needs `runs-on:`/.test(p)) && probs.some((p) => /never runs `actions\/checkout`/.test(p)), 'problems explained with line numbers');
+await page.evaluate(() => { const c = window.__store.get('pl1').content; window.__store.patch('pl1', { content: { ...c, yaml: c.yaml.replace('needs: build', 'needs: biuld') } }); }); await wait(300);
+ok(await pl.evaluate((b) => b.querySelector('button[title="Fix the problems first"]')?.disabled), 'runs disabled while there are errors (needs: a job that doesn’t exist)');
+await page.evaluate((y) => window.__store.patch('pl1', { content: { ...window.__store.get('pl1').content, yaml: y, branch: 'main', event: 'push' } }), good); await wait(300);
+// real run
+const t0 = Date.now();
+await (await btn('Run for real')).click();
+await page.waitForFunction(() => { const b = document.querySelector('[data-type=pipelineEmbed]'); return b && !/Stop/.test([...b.querySelectorAll('button')].map((x) => x.textContent).join(' ')) && /Real run/.test(b.textContent); }, { timeout: 240000, polling: 500 });
+await wait(500);
+jobs = await pl.$$eval('[aria-label="Jobs in this run"] button', (bs) => bs.map((b) => `${b.querySelector('svg')?.getAttribute('aria-label')}:${b.textContent.trim().replace(/\d+s$/, '')}`).filter((t) => /Passed|Failed|Skipped/.test(t)));
+console.log('real run in', Math.round((Date.now() - t0) / 1000) + 's:', jobs.join('  '));
+ok(jobs.length === 4 && jobs.every((j) => j.startsWith('Passed')), 'real run: test, lint, build, deploy all pass');
+await pl.evaluate(() => { [...document.querySelectorAll('[data-type=pipelineEmbed] [aria-label="Jobs in this run"] button')].find((b) => /^test/.test(b.textContent.trim()))?.click(); }); await wait(200);
+const testLog = await pl.evaluate((b) => [...b.querySelectorAll('pre')].map((p) => p.textContent).join('\n'));
+ok(/pass 2/.test(testLog), 'real node --test output in the log');
+await pl.evaluate(() => { [...document.querySelectorAll('[data-type=pipelineEmbed] [aria-label="Jobs in this run"] button')].find((b) => /deploy/.test(b.textContent))?.click(); }); await wait(200);
+const deployLog = await pl.evaluate((b) => [...b.querySelectorAll('pre')].map((p) => p.textContent).join('\n'));
+ok(/Downloaded artifact 'dist'/.test(deployLog) && /cart\.js/.test(deployLog), 'artifact from build reached deploy (ls dist)');
+// break the code → real failure
+await page.evaluate(async () => { const { SAMPLE_PROJECT } = await import('/src/lib/pipelineRun.js'); const c = window.__store.get('pl1').content; window.__store.patch('pl1', { content: { ...c, files: { ...SAMPLE_PROJECT, 'src/cart.js': SAMPLE_PROJECT['src/cart.js'].replace('(1 + rate)', '(1 - rate)') } } }); });
+await wait(200);
+await (await btn('Run for real')).click();
+await page.waitForFunction(() => { const b = document.querySelector('[data-type=pipelineEmbed]'); return b && !/Stop/.test([...b.querySelectorAll('button')].map((x) => x.textContent).join(' ')) && [...b.querySelectorAll('[aria-label="Jobs in this run"] button svg[aria-label="Failed"]')].length; }, { timeout: 240000, polling: 500 });
+await wait(800);
+jobs = await pl.$$eval('[aria-label="Jobs in this run"] button', (bs) => bs.map((b) => `${b.querySelector('svg')?.getAttribute('aria-label')}:${b.textContent.trim().replace(/\d+s$/, '')}`).filter((t) => /Passed|Failed|Skipped/.test(t)));
+console.log('broken code:', jobs.join('  '));
+ok(jobs.includes('Failed:test') && jobs.includes('Skipped:build'), 'a real failing test fails the pipeline and skips build');
+await pl.screenshot({ path: `${process.env.E2E_OUT}/pipeline.png` });
+ok(!errors.length, 'no errors ' + errors.join(' | '));
+await browser.close(); process.exit(fail ? 1 : 0);

@@ -5,14 +5,14 @@
   # DEVSPAXE
   **The Next-Generation Interactive Workspace & Polyglot IDE for Developers**
 
-  [![React](https://img.shields.io/badge/React-18.x-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://reactjs.org/)
-  [![Vite](https://img.shields.io/badge/Vite-5.x-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev/)
+  [![React](https://img.shields.io/badge/React-19.x-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://reactjs.org/)
+  [![Vite](https://img.shields.io/badge/Vite-8.x-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev/)
   [![Node.js](https://img.shields.io/badge/Node.js-20.x-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
   [![Docker](https://img.shields.io/badge/Docker-Containerized-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
   [![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com/)
-  [![License](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
+  [![License](https://img.shields.io/badge/License-Proprietary-red.svg?style=for-the-badge)](LICENSE)
 
-  *Combine rich block-based notes, interactive data structure visualizers, linked HTML/CSS sandboxes, learning roadmaps, and secure multi-language code execution in a single unified workspace.*
+  *Combine rich block-based notes, interactive data structure visualizers, linked HTML/CSS sandboxes, and secure multi-language code execution in a single unified workspace.*
 
   [Features](#-key-features) • [Architecture](#-system-architecture) • [Tech Stack](#-tech-stack) • [Getting Started](#-getting-started) • [Deployment](#-deployment-guide) • [Security](#-security--sandboxing)
 
@@ -24,7 +24,7 @@
 
 **DEVSPAXE** is an all-in-one developer notebook, polyglot playground, and algorithm visualization environment. Designed for computer science students, software engineers, and technical educators, DEVSPAXE bridges the gap between theoretical note-taking and hands-on code execution.
 
-Whether you're compiling **C++17**, running **Python 3**, testing **Java 17** single-file scripts, live-previewing **HTML/CSS**, or step-executing **pseudocode with visual data structures**, DEVSPAXE processes your code safely and instantly.
+Whether you're compiling **C++17**, running **Python 3**, testing **Java 17** single-file scripts, live-previewing **HTML/CSS**, or writing **pseudocode alongside animated data structures**, DEVSPAXE processes your code safely and instantly.
 
 ---
 
@@ -34,27 +34,24 @@ Whether you're compiling **C++17**, running **Python 3**, testing **Java 17** si
 * **Server-Side Sandbox**: Dockerized container running native `g++` (C++17), `python3`, and `default-jdk` (Java 17).
 * **Client-Side JS Runner**: Zero-latency, secure in-browser JavaScript execution via sandboxed HTML5 `iframe`.
 * **Live HTML/CSS Web Projects**: Pair separate HTML and CSS blocks with real-time browser frame rendering and pop-out preview support.
-* **Pseudocode Runner**: Custom step-by-step engine to trace variables, stack calls, and algorithmic logic.
+* **Python Execution Tracing**: Step through your own Python line by line and watch its variables change.
+* **Pseudocode Blocks**: A dedicated editor with a maths and logic symbol palette.
 
 ### 🛡️ Concurrency Queue & Rate Limiting
 * **Concurrency Pool**: Built-in async execution queue (`MAX_CONCURRENT = 3`) to safeguard backend resources under load.
 * **Abuse Protection**: Integrated IP rate-limiting (10 runs/min), payload size guards (50k chars max), and strict execution timeouts (8s hard limit).
 
 ### 📊 Interactive Algorithm & Data Structure Blocks
-* **9 Interactive Visualization Templates**: Stack, Queue, Array, Linked List, Binary Tree, Graph, Sliding Window, Two Pointers, and Min/Max Heap.
+* **35 Interactive Visualization Templates**: arrays and lists, stacks and queues, hashing, trees, graphs, classic algorithms (sorting, binary search, sliding window, DP tables, pathfinding), and automata (DFA, NFA, PDA, Turing machine).
 * **Step-by-Step State Tracing**: Observe data structure mutations live as you step through code.
 
-### 🗺️ Visual Learning Roadmaps
-* **Node-Based Canvas**: Drag-and-drop interactive roadmap canvas powered by React Flow.
-* **Notebook Integration**: Link nodes directly to specific notes, subjects, or learning paths.
-
-### 👥 Real-Time Collaboration & Granular Privacy
+### 👥 Live Sharing & Granular Privacy
 * **Public & Private Notes**: Toggle individual note privacy with public link generation.
 * **Collaborator Management**: Invite team members with Editor or Viewer roles enforced via Supabase Row-Level Security (RLS).
 
 ### 🎨 State-of-the-Art Aesthetic & UX
 * **Monaco Code Editor**: Powered by VS Code's editor engine with syntax highlighting, custom dark themes, and autocomplete.
-* **Full-Text Global Search**: Instant indexing across note titles, block contents, subjects, and roadmaps.
+* **Full-Text Global Search**: Instant indexing across note titles, block contents, and subjects.
 
 ---
 
@@ -63,7 +60,7 @@ Whether you're compiling **C++17**, running **Python 3**, testing **Java 17** si
 ```
                                ┌────────────────────────────────────────┐
                                │             Client (Browser)           │
-                               │  React 18 + Vite + Monaco Editor       │
+                               │  React 19 + Vite + Monaco Editor       │
                                └──────────────────┬─────────────────────┘
                                                   │
                       ┌───────────────────────────┴───────────────────────────┐
@@ -90,10 +87,9 @@ Whether you're compiling **C++17**, running **Python 3**, testing **Java 17** si
 ## 🛠️ Tech Stack
 
 ### **Frontend**
-* **Framework**: React 18, Vite
+* **Framework**: React 19, Vite 8
 * **Styling**: Tailwind CSS, Vanilla CSS Design System
 * **Code Editor**: `@monaco-editor/react` (VS Code Editor Engine)
-* **Roadmap Canvas**: `@xyflow/react` (React Flow)
 * **Icons & Animation**: `lucide-react`, `framer-motion`
 * **Client Client**: `@supabase/supabase-js`
 
@@ -118,7 +114,7 @@ DEVSPAXE/
 ├── client/                     # React Frontend Application
 │   ├── public/                 # Static assets & brand logos
 │   ├── src/
-│   │   ├── components/         # CodeBlock, DiagramBlock, RoadmapView, Sidebar, etc.
+│   │   ├── components/         # CodeBlock, DiagramBlock, Sidebar, etc.
 │   │   ├── lib/                # api.js, codeRunner.js, supabase.js
 │   │   ├── pages/              # Auth.jsx, Dashboard.jsx, PublicNote.jsx
 │   │   ├── App.jsx             # Main router & layout
@@ -215,7 +211,9 @@ Refer to our complete [Deployment Guide](deployment_guide.md) for step-by-step i
 
 ## 📄 License
 
-Distributed under the MIT License. See `LICENSE` for more information.
+Copyright © 2026 Aviral Pratap. All rights reserved.
+
+This is proprietary software, not open source. The code may not be copied, modified, distributed or deployed without written permission. See `LICENSE`.
 
 ---
 

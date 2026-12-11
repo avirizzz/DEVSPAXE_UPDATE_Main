@@ -1,0 +1,26 @@
+import puppeteer from 'puppeteer-core';
+const browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH, headless: 'new' });
+const page = await browser.newPage(); await page.setViewport({ width: 1300, height: 900 });
+const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+let fail = 0; const ok = (c, m) => { console.log(c ? 'PASS' : 'FAIL', m); if (!c) fail++; };
+const screen = () => page.evaluate(() => [...document.querySelectorAll('.term-scope [aria-hidden="false"] .xterm-rows > div')].map((d) => d.textContent.replace(/ /g, ' ')).join('\n'));
+const until = async (re, ms = 30000) => { const t0 = Date.now(); let s = ''; while (Date.now() - t0 < ms) { s = await screen(); if (re.test(s)) return s; await new Promise((r) => setTimeout(r, 100)); } return s; };
+const type = async (t) => { await page.evaluate(() => document.querySelector('.term-scope [aria-hidden="false"] .xterm-helper-textarea')?.focus()); await page.keyboard.type(t); await page.keyboard.press('Enter'); };
+let t0 = Date.now();
+await page.goto(process.env.E2E_LAB + 'term.html', { waitUntil: 'domcontentloaded' });
+await until(/student@devspaxe:~\$/, 60000);
+console.log(`first start: prompt after ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+await type('mkdir -p ~/repo && cd ~/repo && git init -q 2>/dev/null; git init && for i in 1 2 3 4 5; do echo "v$i" > f$i.txt; done && git add . && git commit -m snap && echo DONE-MARK');
+let s = await until(/^DONE-MARK/m, 60000);
+ok(/^DONE-MARK/m.test(s), 'made a repo with commits');
+await new Promise((r) => setTimeout(r, 3500)); // the save waits 2s after the last command
+t0 = Date.now();
+await page.reload({ waitUntil: 'domcontentloaded' });
+await until(/student@devspaxe:~\$/, 60000);
+const second = (Date.now() - t0) / 1000;
+console.log(`after reload: prompt after ${second.toFixed(1)}s`);
+await type('cd ~/repo && cat f3.txt && git log --oneline');
+s = await until(/snap/, 30000);
+ok(/^v3$/m.test(s) && /[0-9a-f]{7} \(HEAD -> main\) snap/.test(s), 'files and the git repo are back after a reload');
+ok(!errors.length, 'no page errors ' + errors.join(' | '));
+await browser.close(); process.exit(fail ? 1 : 0);

@@ -1,9 +1,12 @@
-import React, { useState, useEffect, useContext, useRef } from 'react';
-import { Settings, User, Palette, Image as ImageIcon, Save, ChevronLeft } from 'lucide-react';
+import { useState, useContext, useRef } from 'react';
+import { Settings, User, Palette, Image as ImageIcon, Save, ChevronLeft, Keyboard, X } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { ThemeContext } from '../App';
+import { ThemeContext } from '../lib/themeContext';
 import { supabase } from '../lib/supabase';
-import { useDialog } from './DialogProvider';
+import { useDialog } from './dialogContext';
+import { useTypingPrefs, setTypingPrefs } from '../lib/typingPrefs';
+import { useNotePrefs, setNotePrefs, alwaysHighlight, neverHighlight, resetHighlight } from '../lib/notePrefs';
+import { keyPress } from '../lib/keySound';
 
 const THEMES = [
   { id: 'gold', name: 'Gold', color: '#DEDBC8', hex: '222 219 200', secondaryColor: '#D4AF37', secondaryHex: '212 175 55' },
@@ -13,8 +16,83 @@ const THEMES = [
   { id: 'rose', name: 'Rose', color: '#f43f5e', hex: '244 63 94', secondaryColor: '#e11d48', secondaryHex: '225 29 72' },
 ];
 
+// Which keywords count, plus your own always / never lists.
+function WordList({ label, hint, words, onAdd, onRemove, chipClass, placeholder }) {
+  const [draft, setDraft] = useState('');
+  const add = () => {
+    draft.split(',').map((w) => w.trim()).filter(Boolean).forEach(onAdd);
+    setDraft('');
+  };
+  return (
+    <div>
+      <p className="text-sm font-medium text-ink">{label}</p>
+      <p className="text-xs text-gray-500 mb-2">{hint}</p>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {words.map((w) => (
+          <span key={w} className={`flex items-center gap-1 rounded-md border border-app-border bg-surface px-2 py-0.5 text-xs ${chipClass}`}>
+            {w}
+            <button type="button" onClick={() => onRemove(w)} aria-label={`Remove ${w}`} className="text-ink-muted hover:text-danger">
+              <X size={11} />
+            </button>
+          </span>
+        ))}
+        <input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(); } }}
+          onBlur={add}
+          placeholder={placeholder}
+          aria-label={label}
+          className="min-w-[10rem] flex-1 rounded-md border border-app-border bg-surface-hover px-2 py-1 text-xs text-ink focus:outline-none focus:border-primary/50"
+        />
+      </div>
+    </div>
+  );
+}
+
+function CodeWordSettings({ prefs }) {
+  const modes = [
+    ['all', 'Every keyword', 'if, for, while, class… whenever you write them in lowercase'],
+    ['smart', 'Only when it reads as code', 'if statement, for loop, if (x > 0) — leaves “for example” alone'],
+  ];
+  return (
+    <div className="flex flex-col gap-4 border-l border-app-border pl-4">
+      <div role="radiogroup" aria-label="Which keywords to highlight" className="flex flex-wrap gap-2">
+        {modes.map(([id, label, hint]) => (
+          <button key={id} type="button" role="radio" aria-checked={prefs.codeWordsMode === id} title={hint}
+            onClick={() => setNotePrefs({ codeWordsMode: id })}
+            className={`rounded-lg border px-3 py-1.5 text-left text-xs transition-all ${prefs.codeWordsMode === id ? 'bg-primary/10 border-primary text-primary' : 'bg-surface-bg border-app-border text-gray-500 hover:bg-surface-hover'}`}>
+            <span className="block font-medium">{label}</span>
+            <span className="block text-[11px] opacity-80">{hint}</span>
+          </button>
+        ))}
+      </div>
+      <WordList
+        label="Your code words"
+        hint="Always highlighted, in any note, any case — single words or phrases. Or select text in a note and choose “Highlight as code”."
+        words={prefs.codeWordsAlways}
+        onAdd={alwaysHighlight}
+        onRemove={resetHighlight}
+        chipClass="cw-custom"
+        placeholder="Add a word, e.g. recursion, binary search"
+      />
+      <WordList
+        label="Never highlight"
+        hint="Words left as plain text even when they look like code."
+        words={prefs.codeWordsNever}
+        onAdd={neverHighlight}
+        onRemove={resetHighlight}
+        chipClass="text-ink-soft"
+        placeholder="Add a word"
+      />
+    </div>
+  );
+}
+
 export default function SettingsView({ session, onClose }) {
   const { alertAsync } = useDialog();
+  const typing = useTypingPrefs();
+  const notePrefs = useNotePrefs();
   const { bgType, setBgType, bgColor, setBgColor } = useContext(ThemeContext);
   const [activeTheme, setActiveTheme] = useState(localStorage.getItem('app_theme') || 'gold');
   const [customColor, setCustomColor] = useState(localStorage.getItem('app_custom_color') || '#ffffff');
@@ -125,6 +203,71 @@ export default function SettingsView({ session, onClose }) {
           <Settings size={28} className="text-primary" />
           <h1 className="text-3xl font-medium tracking-tight text-primary-text">Settings</h1>
         </motion.div>
+
+        {/* Typing Section */}
+        <motion.section
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.05 }}
+          id="typing"
+          className="mb-12"
+        >
+          <h2 className="text-xs font-bold text-gray-500 uppercase tracking-widest mb-4 flex items-center gap-2">
+            <Keyboard size={14} /> Typing &amp; writing
+          </h2>
+          <div className="bg-surface-bg border border-app-border rounded-xl p-6 shadow-xl flex flex-col gap-5">
+            <div className="flex items-center justify-between gap-6">
+              <div>
+                <p className="text-sm font-medium text-ink">Highlight code words in notes</p>
+                <p className="text-xs text-gray-500">Colours code inside normal sentences — <span className="cw cw-kw">if</span> statements, <span className="cw cw-member">this.next</span>, <span className="cw cw-member">arr[i]</span>, <span className="cw cw-fn">printf()</span>. Hover a keyword to see what it does.</p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={!!notePrefs.codeWords}
+                aria-label="Highlight code words in notes"
+                onClick={() => setNotePrefs({ codeWords: !notePrefs.codeWords })}
+                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${notePrefs.codeWords ? 'bg-primary' : 'bg-divider-strong'}`}
+              >
+                <span className={`inline-block h-3 w-3 rounded-full bg-paper transition-transform ${notePrefs.codeWords ? 'translate-x-5' : 'translate-x-1'}`} />
+              </button>
+            </div>
+            {notePrefs.codeWords && <CodeWordSettings prefs={notePrefs} />}
+            {[
+              ['sound', 'Mechanical keyboard sounds', 'A click and thock for every key you press, anywhere in the app.'],
+              ['keyboard', 'Pop-up keyboard', 'A small keyboard on the side whose keys press down as you type. Drag it anywhere.'],
+            ].map(([key, title, hint]) => (
+              <div key={key} className="flex items-center justify-between gap-6">
+                <div>
+                  <p className="text-sm font-medium text-ink">{title}</p>
+                  <p className="text-xs text-gray-500">{hint}</p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={!!typing[key]}
+                  aria-label={title}
+                  onClick={() => setTypingPrefs({ [key]: !typing[key] })}
+                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${typing[key] ? 'bg-primary' : 'bg-divider-strong'}`}
+                >
+                  <span className={`inline-block h-3 w-3 rounded-full bg-paper transition-transform ${typing[key] ? 'translate-x-5' : 'translate-x-1'}`} />
+                </button>
+              </div>
+            ))}
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <p className="text-sm font-medium text-ink">Sound volume</p>
+              <div className="flex items-center gap-2">
+                {[['Quiet', 0.5], ['Normal', 1], ['Loud', 1.7]].map(([label, v]) => (
+                  <button key={label} type="button" aria-pressed={typing.volume === v} onClick={() => { setTypingPrefs({ volume: v }); keyPress('KeyJ', v); }}
+                    className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-all ${typing.volume === v ? 'bg-primary/10 border-primary text-primary' : 'bg-surface-bg border-app-border text-gray-500 hover:bg-surface-hover'}`}>
+                    {label}
+                  </button>
+                ))}
+                <button type="button" onClick={() => keyPress('Space', typing.volume)} className="px-3 py-1.5 rounded-lg border border-app-border text-xs text-gray-500 hover:bg-surface-hover">Hear it</button>
+              </div>
+            </div>
+          </div>
+        </motion.section>
 
         {/* Profile Section */}
         <motion.section 
@@ -303,6 +446,7 @@ export default function SettingsView({ session, onClose }) {
             </div>
           </div>
         </motion.section>
+
       </div>
     </div>
   );

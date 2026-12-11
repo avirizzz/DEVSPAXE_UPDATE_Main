@@ -1,0 +1,23 @@
+import puppeteer from 'puppeteer-core';
+const browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH, headless: 'new' });
+const page = await browser.newPage(); await page.setViewport({ width: 1400, height: 900 });
+const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+let fail = 0; const ok = (c, m) => { console.log(c ? 'PASS' : 'FAIL', m); if (!c) fail++; };
+await page.goto(process.env.E2E_DASH + 'dash.html', { waitUntil: 'networkidle0' });
+await page.evaluate(() => localStorage.removeItem('devspaxe_terminal'));
+await page.reload({ waitUntil: 'networkidle0' });
+ok(!(await page.$('.term-scope')), 'terminal starts hidden');
+await page.keyboard.down('Control'); await page.keyboard.press('Backquote'); await page.keyboard.up('Control');
+await page.waitForSelector('.term-scope .xterm', { timeout: 10000 }).catch(() => {});
+ok(!!(await page.$('.term-scope .xterm')), 'Ctrl+` opens the terminal');
+await page.waitForFunction(() => /student@devspaxe/.test(document.querySelector('.term-scope')?.textContent || ''), { timeout: 60000 }).catch(() => {});
+ok(await page.evaluate(() => /student@devspaxe:~\$/.test(document.querySelector('.term-scope').textContent)), 'prompt is ready');
+const rail = await page.$('nav [aria-label^="Hide the terminal"]');
+ok(!!rail, 'rail button shows the terminal is open');
+await rail?.click();
+await new Promise((r) => setTimeout(r, 300));
+ok(!(await page.$('.term-scope')), 'rail button hides it');
+// open a note with a code block → Open in terminal
+await page.screenshot({ path: `${process.env.E2E_OUT}/termdash-before.png` });
+ok(!errors.length, 'no page errors ' + errors.join(' | '));
+await browser.close(); process.exit(fail ? 1 : 0);

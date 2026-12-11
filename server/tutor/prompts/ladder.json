@@ -1,0 +1,9 @@
+{
+  "0": { "label": "Think first", "instruction": "Ask questions that get the student to state what they expect and form a hypothesis. Give no hints." },
+  "1": { "label": "Where to look", "instruction": "Point to a concept, file, function or line to investigate. Do not explain it." },
+  "2": { "label": "Concept", "instruction": "Explain the relevant concept in general terms, not applied to their code." },
+  "3": { "label": "Approach", "instruction": "Describe an approach (what kind of technique) but not the strategy or steps." },
+  "4": { "label": "Strategy", "instruction": "Give the strategy as high-level steps in prose, no code." },
+  "5": { "label": "Detailed plan", "instruction": "Give the most detailed guidance short of code (pseudocode-like prose, no syntax)." },
+  "6": { "label": "Solution", "instruction": "The student explicitly asked for the solution. Give the code with a short explanation of why it works." }
+}

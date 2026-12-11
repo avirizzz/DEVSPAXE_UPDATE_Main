@@ -1,0 +1,35 @@
+import puppeteer from 'puppeteer-core';
+const browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH, headless: 'new' });
+const page = await browser.newPage(); await page.setViewport({ width: 1300, height: 1000 });
+const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+let fail = 0; const ok = (c, m) => { console.log(c ? 'PASS' : 'FAIL', m); if (!c) fail++; };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+await page.goto(process.env.E2E_LAB + 'lab.html', { waitUntil: 'networkidle0' });
+const ds = await page.waitForSelector('[data-type=datasetEmbed]');
+ok(await ds.evaluate((d) => /Drop a CSV here/.test(d.textContent)), 'empty dataset offers drop / choose / paste / samples');
+await (await ds.$('xpath/.//button[contains(., "Study habits")]')).click(); await wait(300);
+const head = await ds.evaluate((d) => d.textContent);
+ok(/study_habits\.csv/.test(head) && /200 rows × 7 columns/.test(head), 'sample loaded: ' + head.slice(0, 90));
+ok(await ds.evaluate((d) => d.querySelectorAll('tbody tr').length === 50 && !!d.querySelector('td.text-danger')), 'preview: 50 rows, missing cells flagged');
+await (await ds.$('[role=tab]:nth-child(2)')).click(); await wait(200);
+const cols = await ds.evaluate((d) => [...d.querySelectorAll('[role=listitem]')].map((l) => l.innerText.replace(/\s+/g, ' ')).slice(0, 4));
+console.log(cols.join('\n'));
+ok(cols.some((c) => /sleep_hours .*8 missing/.test(c)) && cols.some((c) => /hours_studied .*min/.test(c)), 'column profile: types, missing, stats');
+await ds.screenshot({ path: `${process.env.E2E_OUT}/dataset-columns.png` });
+// python reads it
+const py = (await page.$$('[data-type=codeEmbed]'))[0];
+ok(await py.evaluate((b) => /In browser/.test(b.textContent)), 'Python block reading the dataset runs in the browser');
+await (await py.$('xpath/.//button[normalize-space()="Run"]')).click();
+await page.waitForFunction(() => [...document.querySelectorAll('[data-type=codeEmbed]')][0].querySelector('pre'), { timeout: 180000 });
+await wait(300);
+const out = await py.evaluate((b) => b.querySelector('pre')?.textContent + ' | ' + (b.querySelector('table')?.innerText.replace(/\s+/g, ' ') || ''));
+console.log(out);
+ok(/8 missing/.test(out) && /math/.test(out), 'pd.read_csv reads the note\'s dataset');
+// paste path
+await page.evaluate(() => window.__store.patch('ds1', { content: { name: '', csv: '' } })); await wait(200);
+await (await ds.$('xpath/.//button[contains(., "Paste CSV")]')).click();
+await ds.$eval('textarea', (t) => t.focus()); await page.keyboard.type('a,b\n1,2\n3,\n');
+await (await ds.$('xpath/.//button[normalize-space()="Use this"]')).click(); await wait(200);
+ok(await ds.evaluate((d) => /data\.csv/.test(d.textContent) && /2 rows × 2 columns/.test(d.textContent)), 'pasted CSV works');
+ok(!errors.length, 'no errors ' + errors.join(' | '));
+await browser.close(); process.exit(fail ? 1 : 0);

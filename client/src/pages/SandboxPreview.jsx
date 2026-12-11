@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 
 // Hosts the "Pop Out" preview for an HTML/CSS code block in its own tab.
 // This page's own top-level document never runs user code — it only ever

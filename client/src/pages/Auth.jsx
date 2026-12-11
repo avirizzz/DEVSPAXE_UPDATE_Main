@@ -1,6 +1,6 @@
-import React, { useState, useContext } from 'react';
+import { useState, useContext } from 'react';
 import { supabase } from '../lib/supabase';
-import { ThemeContext } from '../App';
+import { ThemeContext } from '../lib/themeContext';
 import { Moon, Sun, Code2, BookOpen, GitMerge, ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 

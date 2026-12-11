@@ -34,3 +34,12 @@ temp.css
 !.vscode/extensions.json
 .idea/
 .DS_Store
+
+# Local launcher runtime artifacts (start.sh / stop.sh) — machine-specific,
+# never meaningful to commit.
+/logs/
+.devspaxe.pid
+client/tests/e2e/output/
+
+# Raw question CSVs (42 MB); the app uses client/src/data/challenges/*.json built from them
+/data/

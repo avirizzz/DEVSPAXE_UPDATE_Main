@@ -15,8 +15,8 @@
 --
 -- What this fixes:
 --   1. Tables/columns the client code (api.js) already depends on but that
---      were never migrated: subjects, roadmaps, notebooks.subject_id,
---      notes.is_public. Without these, Subjects/Roadmaps/Public-sharing are
+--      were never migrated: subjects, notebooks.subject_id,
+--      notes.is_public. Without these, Subjects/Public-sharing are
 --      silently broken on any project built from schema.sql alone.
 --   2. Public sharing RLS: anon SELECT on notes/blocks where is_public=true
 --      (previously no such policy existed -- /share/:id always 403'd), plus
@@ -69,22 +69,8 @@ create index if not exists notebooks_subject_id_idx on public.notebooks(subject_
 
 alter table public.notes add column if not exists is_public boolean not null default false;
 
-create table if not exists public.roadmaps (
-  id uuid default uuid_generate_v4() primary key,
-  user_id uuid references auth.users on delete cascade not null,
-  subject_id uuid references public.subjects(id) on delete set null,
-  notebook_id uuid references public.notebooks(id) on delete set null,
-  title text not null,
-  nodes jsonb not null default '[]'::jsonb,
-  edges jsonb not null default '[]'::jsonb,
-  created_at timestamp with time zone default timezone('utc'::text, now()) not null,
-  updated_at timestamp with time zone default timezone('utc'::text, now()) not null
-);
-alter table public.roadmaps enable row level security;
-drop policy if exists "Users can CRUD own roadmaps" on public.roadmaps;
-create policy "Users can CRUD own roadmaps" on public.roadmaps for all using (auth.uid() = user_id);
-create index if not exists roadmaps_user_id_idx on public.roadmaps(user_id);
-create index if not exists roadmaps_notebook_id_idx on public.roadmaps(notebook_id);
+-- Roadmaps were removed from the app; drop the table and everything in it.
+drop table if exists public.roadmaps cascade;
 
 
 -- ============================================================================
@@ -343,3 +329,167 @@ create index if not exists note_collaborators_user_id_idx on public.note_collabo
 -- which Postgres backs with a composite btree index usable for
 -- "where note_id = X" alone (leftmost-prefix) -- no separate note_id index
 -- needed.
+
+
+-- ============================================================================
+-- 11. notes.doc — holds the continuous-document editor's content (Tiptap /
+--     ProseMirror JSON: prose nodes plus inline embed-reference nodes
+--     pointing at rows in `blocks` by id). Additive only: existing notes get
+--     an empty doc and keep rendering from `blocks` exactly as before until
+--     the one-time migration script backfills this column and the client
+--     cuts over. Safe to run more than once.
+-- ============================================================================
+
+alter table public.notes add column if not exists doc jsonb not null default '{}'::jsonb;
+
+
+-- ============================================================================
+-- 12. Realtime for note bodies. The continuous-document editor stores prose
+--     in notes.doc and listens for UPDATEs on this note's row so two people
+--     editing the same note see each other's changes. Without this the
+--     subscription silently receives nothing. Safe to run more than once.
+-- ============================================================================
+
+do '
+begin
+  alter publication supabase_realtime add table public.notes;
+exception when others then
+  raise notice ''public.notes may already be in supabase_realtime: %'', sqlerrm;
+end
+';
+
+
+-- ============================================================================
+-- 13. Study features: Trash, pinned notes, review schedule, study activity.
+--     - deleted_at on notes/notebooks: "Move to trash" sets it; Restore
+--       clears it; items are only removed for good from the Trash screen
+--       (or automatically after 30 days there).
+--     - pinned: notes kept at the top of the navigator and home page.
+--     - review_at / review_step: the home page's "Due for review" list
+--       (spaced revisits: 1, 3, 7, 14, 30, 60 days).
+--     - study_activity: one row per user per day with an edit count, for
+--       the home page's streak and activity chart.
+--     A trashed note is no longer readable through its public link.
+--     The app keeps working before this runs; these features just stay off.
+--     Safe to run more than once.
+-- ============================================================================
+
+alter table public.notes add column if not exists deleted_at timestamp with time zone;
+alter table public.notes add column if not exists pinned boolean not null default false;
+alter table public.notes add column if not exists review_at timestamp with time zone;
+alter table public.notes add column if not exists review_step smallint not null default 0;
+alter table public.notebooks add column if not exists deleted_at timestamp with time zone;
+
+create index if not exists notes_user_deleted_idx on public.notes(user_id, deleted_at);
+create index if not exists notes_user_review_idx on public.notes(user_id, review_at) where review_at is not null;
+create index if not exists notebooks_user_deleted_idx on public.notebooks(user_id, deleted_at);
+
+drop policy if exists "Public can view public notes" on public.notes;
+create policy "Public can view public notes" on public.notes for select using (is_public = true and deleted_at is null);
+
+drop policy if exists "Public can view public note blocks" on public.blocks;
+create policy "Public can view public note blocks" on public.blocks for select using (
+  exists (select 1 from public.notes n where n.id = blocks.note_id and n.is_public = true and n.deleted_at is null)
+);
+
+create table if not exists public.study_activity (
+  user_id uuid references auth.users on delete cascade not null,
+  day date not null,
+  edits integer not null default 0,
+  primary key (user_id, day)
+);
+alter table public.study_activity enable row level security;
+drop policy if exists "Users can CRUD own study activity" on public.study_activity;
+create policy "Users can CRUD own study activity" on public.study_activity for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- +1 edit for today (the caller's own day, passed in so it matches their timezone).
+create or replace function public.bump_study_activity(p_day date)
+returns void
+language sql
+security invoker
+set search_path = public
+as 'insert into public.study_activity (user_id, day, edits) values (auth.uid(), p_day, 1)
+    on conflict (user_id, day) do update set edits = public.study_activity.edits + 1';
+grant execute on function public.bump_study_activity(date) to authenticated;
+
+
+-- ============================================================================
+-- 14. Study receipts — the home page's daily "receipt" and the Vault that
+--     keeps them month by month. Until this runs, receipts are saved in the
+--     browser only. Safe to run more than once.
+-- ============================================================================
+
+create table if not exists public.receipts (
+  id uuid default uuid_generate_v4() primary key,
+  user_id uuid references auth.users on delete cascade not null,
+  day date not null,
+  number integer not null,
+  items jsonb not null default '[]'::jsonb,
+  note text not null default '',
+  stats jsonb not null default '{}'::jsonb,
+  printed_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+alter table public.receipts enable row level security;
+drop policy if exists "Users can CRUD own receipts" on public.receipts;
+create policy "Users can CRUD own receipts" on public.receipts for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create index if not exists receipts_user_printed_idx on public.receipts(user_id, printed_at desc);
+
+
+-- ============================================================================
+-- 15. notes: ownership and sharing columns are owner-only.
+--     The "Editors can update notes" policy lets an editor update the row
+--     but cannot restrict which columns change, so an editor could set
+--     user_id to themselves (taking the note) or is_public = true
+--     (publishing it). This trigger keeps those columns as they were unless
+--     the caller owns the note. user_id never changes for a signed-in
+--     caller. Calls with no signed-in user (SQL editor, service role) are
+--     left alone. Safe to run more than once.
+-- ============================================================================
+
+create or replace function public.notes_lock_owner_columns()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as '
+begin
+  if auth.uid() is null then
+    return new;
+  end if;
+  new.user_id := old.user_id;
+  if auth.uid() <> old.user_id then
+    new.is_public := old.is_public;
+    new.notebook_id := old.notebook_id;
+    new.deleted_at := old.deleted_at;
+  end if;
+  return new;
+end;
+';
+
+drop trigger if exists notes_lock_owner_columns on public.notes;
+create trigger notes_lock_owner_columns
+  before update on public.notes
+  for each row execute procedure public.notes_lock_owner_columns();
+
+
+-- ============================================================================
+-- 15. Daily challenges — one DSA problem and one system-design MCQ a day,
+--     served from the app's bundled question sets. One row per (day, kind);
+--     the roadmap position is derived from which challenge ids have rows.
+--     Until this runs, the log is kept in this browser's localStorage.
+-- ============================================================================
+create table if not exists public.daily_challenges (
+  user_id uuid references auth.users on delete cascade not null,
+  day date not null,
+  kind text not null check (kind in ('dsa', 'sys')),
+  challenge_id text not null,
+  status text not null default 'served' check (status in ('served', 'started', 'done')),
+  note_id uuid references public.notes(id) on delete set null,
+  answer integer,
+  correct boolean,
+  updated_at timestamp with time zone default timezone('utc'::text, now()) not null,
+  primary key (user_id, day, kind)
+);
+alter table public.daily_challenges enable row level security;
+drop policy if exists "Users can CRUD own daily challenges" on public.daily_challenges;
+create policy "Users can CRUD own daily challenges" on public.daily_challenges for all using (auth.uid() = user_id) with check (auth.uid() = user_id);

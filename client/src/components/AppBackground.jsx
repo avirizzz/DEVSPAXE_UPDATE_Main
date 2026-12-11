@@ -1,5 +1,5 @@
-import React, { useContext } from 'react';
-import { ThemeContext } from '../App';
+import { useContext } from 'react';
+import { ThemeContext } from '../lib/themeContext';
 
 export default function AppBackground({ forceVideo }) {
   const { bgType, bgColor } = useContext(ThemeContext);

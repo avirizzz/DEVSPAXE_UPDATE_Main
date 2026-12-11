@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import Editor from '@monaco-editor/react';
-import { WebContainer } from '@webcontainer/api';
+import { getWebContainer, webContainerUnavailableReason } from '../lib/webcontainer';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
-import { Play, Square, Loader2, RefreshCw, Globe, Terminal as TerminalIcon, Code2, ExternalLink, Maximize2, Minimize2 } from 'lucide-react';
+import { Play, Square, Loader2, RefreshCw, Globe, Terminal as TerminalIcon, Code2, Maximize2, Minimize2 } from 'lucide-react';
 import '@xterm/xterm/css/xterm.css';
 
 const VANILLA_PKG = JSON.stringify(
@@ -109,19 +109,13 @@ app.listen(3000, () => console.log('✅ Express API at http://localhost:3000'));
   },
 };
 
-let webContainerInstance = null;
-let bootPromise = null;
-
-async function getWebContainer() {
-  if (webContainerInstance) return webContainerInstance;
-  if (bootPromise) return bootPromise;
-  bootPromise = WebContainer.boot().then((wc) => {
-    webContainerInstance = wc;
-    bootPromise = null;
-    return wc;
-  });
-  return bootPromise;
-}
+// The preview is the user's own app served from WebContainer's origin
+// (*.webcontainer-api.io / local-credentialless) — cross-origin to this app,
+// so allow-same-origin only lets it keep *its own* origin (its service
+// worker, localStorage) and grants nothing on ours. What the sandbox takes
+// away is top-level navigation: without it, a preview could redirect the
+// whole DEVSPAXE tab.
+const PREVIEW_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads';
 
 // WebContainer enforces a single instance per browser tab — calling boot()
 // a second time throws — so every Web App block on the page necessarily
@@ -138,18 +132,38 @@ function projectDirFor(blockId) {
   return `project-${blockId}`;
 }
 
-let activeRun = null; // { blockId, process, stopListening } | null — the one Web App block currently running, across all block instances
+let activeRun = null; // { blockId, process, stopListening, url } | null — the one Web App block currently running, across all block instances
 
-export default function WebProjectBlock({ block, onUpdate, readOnly = false }) {
+// The editor can unmount a block and mount a fresh copy of it moments later
+// (undo/redo, cut and paste, moving it). Its server is only stopped once
+// the block has stayed gone for this long, so a remount picks the running
+// server back up instead of losing it.
+const REMOUNT_GRACE_MS = 1500;
+const pendingStops = new Map(); // blockId -> timeout
+// The mounted instance for each block id — where server output, the
+// preview URL and "stopped" notices go, whichever instance started the run.
+const owners = new Map(); // blockId -> { write, setPreviewUrl, onStopped }
+
+function stopActiveRun() {
+  if (!activeRun) return;
+  activeRun.process?.kill();
+  activeRun.stopListening?.();
+  owners.get(activeRun.blockId)?.onStopped();
+  activeRun = null;
+}
+
+export default function WebProjectBlock({ block, onUpdate, readOnly = false, height = null }) {
   const templateKey = block.content?.template || 'vanilla';
   const savedFiles = block.content?.files || TEMPLATES[templateKey]?.files || TEMPLATES.vanilla.files;
 
   const [files, setFiles] = useState(savedFiles);
   const [activeFile, setActiveFile] = useState(Object.keys(savedFiles)[0]);
-  const [status, setStatus] = useState('idle'); // idle | booting | installing | running | error
-  const [previewUrl, setPreviewUrl] = useState('');
-  const [showTerminal, setShowTerminal] = useState(false);
-  const [serverProcess, setServerProcess] = useState(null);
+  // A remounted block whose server is still running picks it up as is.
+  const adopted = activeRun?.blockId === block.id ? activeRun : null;
+  const [status, setStatus] = useState(adopted ? 'running' : 'idle'); // idle | booting | installing | running | error
+  const [previewUrl, setPreviewUrl] = useState(adopted?.url || '');
+  const [showTerminal, setShowTerminal] = useState(!!adopted);
+  const [serverProcess, setServerProcess] = useState(adopted?.process || null);
   const [expandedPreview, setExpandedPreview] = useState(false);
 
   const terminalRef = useRef(null);
@@ -158,23 +172,34 @@ export default function WebProjectBlock({ block, onUpdate, readOnly = false }) {
   const serverReadyUnsubRef = useRef(null);
   const projectDir = projectDirFor(block.id);
 
-  const template = TEMPLATES[templateKey] || TEMPLATES.vanilla;
 
   // Stop this block's server (and release it as the active run) if the
   // block is deleted or the note is navigated away from while it's still
   // running — otherwise it keeps running in the shared container,
   // invisibly holding the port, until some other block's Run is clicked.
+  // (After a short grace period — see REMOUNT_GRACE_MS.)
   useEffect(() => {
+    const id = block.id;
+    const me = {
+      write: (text) => xtermRef.current?.write(text),
+      setPreviewUrl,
+      onStopped: () => { setStatus('idle'); setPreviewUrl(''); setServerProcess(null); },
+    };
+    owners.set(id, me);
+    clearTimeout(pendingStops.get(id));
+    pendingStops.delete(id);
+    const unsubOnUnmount = serverReadyUnsubRef;
     return () => {
-      if (activeRun?.blockId === block.id) {
-        activeRun.process?.kill();
-        activeRun.stopListening?.();
-        activeRun = null;
-      } else if (serverReadyUnsubRef.current) {
-        serverReadyUnsubRef.current();
+      if (owners.get(id) === me) owners.delete(id);
+      if (activeRun?.blockId === id) {
+        pendingStops.set(id, setTimeout(() => {
+          pendingStops.delete(id);
+          if (activeRun?.blockId === id && !owners.has(id)) stopActiveRun();
+        }, REMOUNT_GRACE_MS));
+      } else if (unsubOnUnmount.current) {
+        unsubOnUnmount.current();
       }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [block.id]);
 
   // Initialize xterm terminal when panel opens
@@ -206,8 +231,8 @@ export default function WebProjectBlock({ block, onUpdate, readOnly = false }) {
 
   const handleRun = async () => {
     if (status === 'running') {
-      serverProcess?.kill();
-      if (activeRun?.blockId === block.id) activeRun = null;
+      if (activeRun?.blockId === block.id) stopActiveRun();
+      else serverProcess?.kill();
       setStatus('idle');
       setPreviewUrl('');
       return;
@@ -218,12 +243,20 @@ export default function WebProjectBlock({ block, onUpdate, readOnly = false }) {
     // this one, instead of letting them collide on the same port.
     if (activeRun && activeRun.blockId !== block.id) {
       writeToTerminal('\x1b[33m⚠ Stopping another running Web App block (only one can run at a time)...\x1b[0m\r\n');
-      activeRun.process?.kill();
-      activeRun.stopListening?.();
-      activeRun = null;
+      stopActiveRun();
     }
 
     setShowTerminal(true);
+
+    // WebContainers need a cross-origin isolated page (see public/coi-sw.js).
+    // Say why plainly instead of failing with a SharedArrayBuffer error.
+    const unavailable = webContainerUnavailableReason();
+    if (unavailable) {
+      setStatus('error');
+      setTimeout(() => writeToTerminal(`\x1b[31m✗ Web Apps can't start on this page.\x1b[0m\r\n  ${unavailable}\r\n`), 300);
+      return;
+    }
+
     setStatus('booting');
     // Use setTimeout to let xterm mount before writing
     setTimeout(() => writeToTerminal('\x1b[33m⚡ Booting WebContainer...\x1b[0m\r\n'), 300);
@@ -276,21 +309,28 @@ export default function WebProjectBlock({ block, onUpdate, readOnly = false }) {
       // emit 'server-ready' before a listener attached after spawn() was
       // in place, and the preview would just never appear. Also unsubscribe
       // the previous listener first so these don't accumulate across runs.
+      // Output and the URL go to whichever instance of this block is mounted
+      // by the time they arrive (see `owners`), not just the one that started it.
+      const id = block.id;
       if (serverReadyUnsubRef.current) serverReadyUnsubRef.current();
+      const run = { blockId: id, process: null, stopListening: null, url: '' };
       serverReadyUnsubRef.current = wc.on('server-ready', (port, url) => {
-        writeToTerminal(`\x1b[32m✓ Server ready at ${url}\x1b[0m\r\n`);
-        setPreviewUrl(url);
+        run.url = url;
+        owners.get(id)?.write(`\x1b[32m✓ Server ready at ${url}\x1b[0m\r\n`);
+        owners.get(id)?.setPreviewUrl(url);
       });
+      run.stopListening = serverReadyUnsubRef.current;
+      activeRun = run;
 
       setStatus('running');
       writeToTerminal(`\x1b[33m🚀 Running: npm ${startArgs.join(' ')}\x1b[0m\r\n`);
 
       const proc = await wc.spawn('npm', startArgs, { cwd: projectDir });
+      run.process = proc;
       setServerProcess(proc);
-      proc.output.pipeTo(new WritableStream({ write(data) { writeToTerminal(data); } }));
-
-      activeRun = { blockId: block.id, process: proc, stopListening: serverReadyUnsubRef.current };
+      proc.output.pipeTo(new WritableStream({ write(data) { owners.get(id)?.write(data); } }));
     } catch (err) {
+      if (activeRun?.blockId === block.id && !activeRun.process) { activeRun.stopListening?.(); activeRun = null; }
       setStatus('error');
       writeToTerminal(`\x1b[31m✗ Error: ${err.message}\x1b[0m\r\n`);
       console.error('WebContainer error:', err);
@@ -319,7 +359,7 @@ export default function WebProjectBlock({ block, onUpdate, readOnly = false }) {
   const isLoading = status === 'booting' || status === 'installing';
 
   return (
-    <div className="rounded-xl border border-app-border bg-[#0d0d0d] flex flex-col overflow-hidden group transition-all hover:border-app-border-strong">
+    <div className="rounded-xl border border-app-border bg-surface flex flex-col overflow-hidden group transition-all hover:border-app-border-strong">
       {/* Header */}
       <div className="flex items-center justify-between px-3 py-2 bg-surface-bg border-b border-app-border">
         <div className="flex items-center gap-2">
@@ -332,7 +372,7 @@ export default function WebProjectBlock({ block, onUpdate, readOnly = false }) {
                 boxShadow: status === 'running' ? `0 0 8px ${statusColors[status]}` : 'none',
               }}
             />
-            <span className="text-[10px] text-gray-500 uppercase tracking-wider font-bold">{statusLabels[status]}</span>
+            <span className="text-[10px] text-ink-muted uppercase tracking-wider font-bold">{statusLabels[status]}</span>
           </div>
           <div className="w-px h-4 bg-app-border" />
           {/* Template selector */}
@@ -343,7 +383,7 @@ export default function WebProjectBlock({ block, onUpdate, readOnly = false }) {
                   key={key}
                   onClick={() => handleTemplateChange(key)}
                   className={`px-2 py-0.5 rounded text-[10px] font-medium transition-colors ${
-                    templateKey === key ? 'bg-surface-hover' : 'text-gray-500 hover:text-gray-300'
+                    templateKey === key ? 'bg-surface-hover' : 'text-ink-muted hover:text-ink'
                   }`}
                   style={{ color: templateKey === key ? tpl.color : undefined }}
                 >
@@ -357,7 +397,7 @@ export default function WebProjectBlock({ block, onUpdate, readOnly = false }) {
           <button
             onClick={() => setShowTerminal((t) => !t)}
             className={`flex items-center gap-1.5 px-2 py-1 text-[10px] uppercase tracking-wider font-bold rounded transition-colors ${
-              showTerminal ? 'text-[#d4c94a] bg-[#d4c94a]/10' : 'text-gray-500 hover:text-white hover:bg-surface-hover'
+              showTerminal ? 'text-[#d4c94a] bg-[#d4c94a]/10' : 'text-ink-muted hover:text-ink hover:bg-surface-hover'
             }`}
           >
             <TerminalIcon size={11} /> Console
@@ -366,13 +406,13 @@ export default function WebProjectBlock({ block, onUpdate, readOnly = false }) {
             <>
               <button
                 onClick={() => { if (iframeRef.current) iframeRef.current.src = previewUrl; }}
-                className="flex items-center gap-1.5 px-2 py-1 text-[10px] uppercase tracking-wider font-bold text-gray-500 hover:text-white hover:bg-surface-hover rounded transition-colors"
+                className="flex items-center gap-1.5 px-2 py-1 text-[10px] uppercase tracking-wider font-bold text-ink-muted hover:text-ink hover:bg-surface-hover rounded transition-colors"
               >
                 <RefreshCw size={11} /> Refresh
               </button>
               <button
                 onClick={() => setExpandedPreview(true)}
-                className="flex items-center gap-1.5 px-2 py-1 text-[10px] uppercase tracking-wider font-bold text-gray-500 hover:text-[#d4c94a] hover:bg-[#d4c94a]/10 rounded transition-colors"
+                className="flex items-center gap-1.5 px-2 py-1 text-[10px] uppercase tracking-wider font-bold text-ink-muted hover:text-primary hover:bg-[#d4c94a]/10 rounded transition-colors"
                 title="Expand preview to full screen"
               >
                 <Maximize2 size={11} /> Expand
@@ -384,8 +424,8 @@ export default function WebProjectBlock({ block, onUpdate, readOnly = false }) {
             disabled={isLoading}
             className={`flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md transition-colors disabled:opacity-50 ${
               status === 'running'
-                ? 'bg-red-500/20 text-red-400 hover:bg-red-500/30'
-                : 'bg-primary text-black hover:bg-[#cfcca8]'
+                ? 'bg-red-500/20 text-danger hover:bg-red-500/30'
+                : 'bg-primary text-accent-ink hover:bg-primary/85'
             }`}
           >
             {isLoading ? (
@@ -401,22 +441,22 @@ export default function WebProjectBlock({ block, onUpdate, readOnly = false }) {
       </div>
 
       {/* Split Pane: Editor | Preview */}
-      <div className="flex flex-1" style={{ minHeight: '440px' }}>
+      <div data-resize-area className="flex flex-1" style={height ? { height } : { minHeight: '440px' }}>
         {/* Left: File tabs + Monaco editor */}
         <div
           className="flex flex-col border-r border-app-border"
-          style={{ width: previewUrl ? '50%' : '100%', transition: 'width 0.3s ease' }}
+          style={{ width: previewUrl ? '50%' : '100%' }}
         >
           {/* File Tabs */}
-          <div className="flex overflow-x-auto border-b border-app-border bg-[#0a0a0a] custom-scrollbar" style={{ minHeight: '32px' }}>
+          <div className="flex overflow-x-auto border-b border-app-border bg-surface custom-scrollbar" style={{ minHeight: '32px' }}>
             {Object.keys(files).map((fname) => (
               <button
                 key={fname}
                 onClick={() => setActiveFile(fname)}
                 className={`flex items-center gap-1.5 px-3 py-1.5 text-[11px] whitespace-nowrap border-r border-app-border transition-colors flex-shrink-0 ${
                   activeFile === fname
-                    ? 'bg-[#0d0d0d] text-primary-text border-b-2 border-b-[#d4c94a]'
-                    : 'text-gray-500 hover:text-gray-300 hover:bg-surface-hover'
+                    ? 'bg-surface text-primary-text border-b-2 border-b-[#d4c94a]'
+                    : 'text-ink-muted hover:text-ink hover:bg-surface-hover'
                 }`}
               >
                 <Code2 size={10} />
@@ -463,14 +503,15 @@ export default function WebProjectBlock({ block, onUpdate, readOnly = false }) {
         {/* Right: Browser Preview */}
         {previewUrl && (
           <div className="flex flex-col" style={{ width: '50%' }}>
-            <div className="flex items-center gap-2 px-3 py-1.5 bg-[#0a0a0a] border-b border-app-border">
-              <Globe size={11} className="text-gray-500" />
-              <span className="text-[10px] text-gray-500 font-mono truncate flex-1">{previewUrl}</span>
+            <div className="flex items-center gap-2 px-3 py-1.5 bg-surface border-b border-app-border">
+              <Globe size={11} className="text-ink-muted" />
+              <span className="text-[10px] text-ink-muted font-mono truncate flex-1">{previewUrl}</span>
               <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse flex-shrink-0" />
             </div>
             <iframe
               ref={iframeRef}
               src={previewUrl}
+              sandbox={PREVIEW_SANDBOX}
               className="flex-1 w-full border-0 bg-white"
               title="WebContainer Preview"
             />
@@ -480,7 +521,7 @@ export default function WebProjectBlock({ block, onUpdate, readOnly = false }) {
 
       {/* Waiting for server */}
       {status === 'running' && !previewUrl && (
-        <div className="flex items-center justify-center gap-2 py-4 border-t border-app-border text-gray-500 text-xs">
+        <div className="flex items-center justify-center gap-2 py-4 border-t border-app-border text-ink-muted text-xs">
           <Loader2 size={13} className="animate-spin" />
           Waiting for dev server to bind to a port…
         </div>
@@ -489,21 +530,22 @@ export default function WebProjectBlock({ block, onUpdate, readOnly = false }) {
       {/* Fullscreen Preview Modal */}
       {expandedPreview && previewUrl && (
         <div className="fixed inset-0 z-[9999] bg-black/90 flex flex-col" style={{ backdropFilter: 'blur(4px)' }}>
-          <div className="flex items-center justify-between px-4 py-2 bg-[#0a0a0a] border-b border-white/10 flex-shrink-0">
+          <div className="flex items-center justify-between px-4 py-2 bg-surface border-b border-divider flex-shrink-0">
             <div className="flex items-center gap-2">
-              <Globe size={13} className="text-gray-400" />
-              <span className="text-xs text-gray-400 font-mono">{previewUrl}</span>
+              <Globe size={13} className="text-ink-soft" />
+              <span className="text-xs text-ink-soft font-mono">{previewUrl}</span>
               <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
             </div>
             <button
               onClick={() => setExpandedPreview(false)}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-gray-400 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-ink-soft hover:text-ink hover:bg-surface-sunk rounded-lg transition-colors"
             >
               <Minimize2 size={13} /> Exit Full Screen
             </button>
           </div>
           <iframe
             src={previewUrl}
+            sandbox={PREVIEW_SANDBOX}
             className="flex-1 w-full border-0 bg-white"
             title="WebContainer Preview (Fullscreen)"
           />
@@ -514,10 +556,10 @@ export default function WebProjectBlock({ block, onUpdate, readOnly = false }) {
       {showTerminal && (
         <div className="border-t border-app-border">
           <div className="flex items-center justify-between px-3 py-1.5 bg-sidebar-bg border-b border-app-border">
-            <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1.5">
+            <span className="text-[10px] font-bold text-ink-muted uppercase tracking-wider flex items-center gap-1.5">
               <TerminalIcon size={10} /> Console Output
             </span>
-            <button onClick={() => setShowTerminal(false)} className="text-gray-600 hover:text-gray-300 text-xs transition-colors">
+            <button onClick={() => setShowTerminal(false)} className="text-ink-muted hover:text-ink text-xs transition-colors">
               Hide
             </button>
           </div>

@@ -1,4 +1,5 @@
-import React, { useEffect, useState, createContext } from 'react';
+import { useEffect, useState } from 'react';
+import { MotionConfig } from 'framer-motion';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { supabase } from './lib/supabase';
 import Auth from './pages/Auth';
@@ -8,8 +9,7 @@ import PublicNote from './pages/PublicNote';
 import ResetPassword from './pages/ResetPassword';
 import SandboxPreview from './pages/SandboxPreview';
 import { DialogProvider } from './components/DialogProvider';
-
-export const ThemeContext = createContext();
+import { ThemeContext } from './lib/themeContext';
 
 function App() {
   const [session, setSession] = useState(null);
@@ -100,6 +100,7 @@ function App() {
 
   return (
     <ThemeContext.Provider value={{ theme, toggleTheme, bgType, setBgType, bgColor, setBgColor }}>
+      <MotionConfig reducedMotion="user">
       <DialogProvider>
         <Router>
         <Routes>
@@ -130,6 +131,7 @@ function App() {
         </Routes>
         </Router>
       </DialogProvider>
+      </MotionConfig>
     </ThemeContext.Provider>
   );
 }

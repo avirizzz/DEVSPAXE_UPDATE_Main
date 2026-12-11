@@ -1,15 +1,6 @@
-import React, { createContext, useContext, useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-
-const DialogContext = createContext(null);
-
-export function useDialog() {
-  const context = useContext(DialogContext);
-  if (!context) {
-    throw new Error('useDialog must be used within a DialogProvider');
-  }
-  return context;
-}
+import { DialogContext } from './dialogContext';
 
 export function DialogProvider({ children }) {
   const [dialogState, setDialogState] = useState({
@@ -110,7 +101,7 @@ export function DialogProvider({ children }) {
       {children}
       <AnimatePresence>
         {dialogState.isOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center pointer-events-auto">
+          <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center pointer-events-auto">
             {/* Backdrop */}
             <motion.div
               initial={{ opacity: 0 }}
