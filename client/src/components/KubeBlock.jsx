@@ -145,7 +145,7 @@ export default function KubeBlock({ block, onUpdate, readOnly = false, blockActi
   const editorHeight = height || Math.max(110, Math.min(480, yaml.split('\n').length * 19 + 24));
 
   return (
-    <div onContextMenu={onContextMenu} className="flex flex-col overflow-hidden rounded-xl border border-app-border bg-surface transition-colors hover:border-app-border-strong">
+    <div onContextMenu={onContextMenu} className="cq flex flex-col overflow-hidden rounded-xl border border-app-border bg-surface transition-colors hover:border-app-border-strong">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-app-border bg-surface-bg px-3 py-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Ship size={14} className="shrink-0 text-[#326ce5]" aria-hidden="true" />
@@ -157,10 +157,10 @@ export default function KubeBlock({ block, onUpdate, readOnly = false, blockActi
             <span className="flex items-center gap-1 rounded bg-green-500/10 px-1.5 py-0.5 text-[10px] font-bold text-green-700 dark:text-green-400"><CheckCircle2 size={11} /> Valid{warnings.length ? ` · ${warnings.length} warning${warnings.length > 1 ? 's' : ''}` : ''}</span>
           )}
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           {!readOnly && (
             <button type="button" onClick={(e) => menu.open(e, KUBE_TEMPLATES.map((t) => ({ label: t.label, onSelect: () => applyTemplate(t) })))}
-              className="flex items-center gap-1 rounded px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-ink-muted hover:bg-surface-hover hover:text-ink"><LayoutTemplate size={11} /> Templates</button>
+              className="flex items-center gap-1 rounded px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-ink-muted hover:bg-surface-hover hover:text-ink"><LayoutTemplate size={11} /> <span className="blk-label">Templates</span></button>
           )}
           {cluster && <button type="button" onClick={stop} className="flex items-center gap-1 rounded px-2 py-1 text-[11px] text-ink-muted hover:bg-surface-hover hover:text-ink"><Square size={11} /> Stop</button>}
           <button type="button" onClick={apply} disabled={!!errors.length} title={errors.length ? 'kubectl apply would reject these — fix the problems first' : 'kubectl apply -f — on a pretend cluster'}

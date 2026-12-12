@@ -3,7 +3,7 @@
 // confirm is true, false, or a function of the validated args; opts.local marks a call the student asked for directly.
 // validate resolves every id against the snapshot, so ids the model made up are rejected before anything runs.
 // run never throws: it resolves to { ok, summary (≤300 chars, sent to the model), chip? | chips?, data?, created? }.
-// data and summary carry ids and titles only, never note text; created is not sent back.
+// data carries ids and titles, plus capped note excerpts only in summarise_recent and read_content; created is not sent back.
 // ctx = { api, actions, snapshot, controller, cache, now?, waitForNote? }, injected so this module imports in Node.
 //
 // Snapshot: { view, activeNoteId, subjects: [{ id, title }], notebooks: [{ id, title, subjectId }],
@@ -281,6 +281,42 @@ tool({
     const act = Array.isArray(activity) ? ` ${edits} edits over ${rows.length} day${rows.length === 1 ? '' : 's'}.` : '';
     const summary = notes.length ? `${notes.length} note${notes.length === 1 ? '' : 's'} edited in the last ${days} days: ${titles(notes)}.${act}` : `No notes edited in the last ${days} days.${act}`;
     return done(summary, { chip: chip(`Last ${days} days: ${notes.length} notes`), data: { notes, activity: Array.isArray(activity) ? { days: rows.length, edits } : null } });
+  },
+});
+
+tool({
+  name: 'read_content', group: 'find', confirm: false, required: ['kind', 'id'],
+  validate(a, snap) {
+    const { kind, id } = argsOf(a);
+    if (kind !== 'note' && kind !== 'notebook') return fail('kind must be note or notebook');
+    const found = kind === 'note' ? findNote(snap, id) : findNotebook(snap, id);
+    return found ? okArgs({ kind, id: found.id }) : fail(`no ${kind} has id ${String(id ?? '').slice(0, 60)}`);
+  },
+  async run({ kind, id }, ctx) {
+    let index;
+    try { index = await searchIndex(ctx); } catch (err) { return failed(`Could not read the ${kind}: ${errText(err)}`); }
+    const flat = (e) => String(e?.text ?? '').replace(/\s+/g, ' ').trim();
+    const find = (nid) => index.find((e) => same(e.id, nid));
+    let data;
+    let name;
+    if (kind === 'note') {
+      const n = findNote(ctx.snapshot, id);
+      name = n?.title ?? 'Untitled';
+      data = { kind, id, title: name, notebookId: n?.notebookId ?? null, text: flat(find(id)).slice(0, 1200) };
+    } else {
+      const nb = findNotebook(ctx.snapshot, id);
+      name = nb?.title ?? 'Untitled';
+      const mine = lists(ctx.snapshot).notes.filter((n) => same(n.notebookId, id))
+        .sort((a, b) => (timeOf(b.updated_at) ?? 0) - (timeOf(a.updated_at) ?? 0));
+      data = {
+        kind, id, title: name, noteCount: mine.length,
+        notes: mine.slice(0, 12).map((n) => ({ title: clip(String(n.title ?? 'Untitled'), 60), excerpt: flat(find(n.id)).slice(0, 60) })),
+      };
+    }
+    const summary = `Read ${q(name)}. Suggest a title, then call rename.`;
+    const size = () => JSON.stringify({ ok: true, summary, data }).length;
+    while (data.notes?.length && size() > 1800) data.notes.pop();
+    return done(summary, { chip: chip(`Read ${q(name)}`), data });
   },
 });
 

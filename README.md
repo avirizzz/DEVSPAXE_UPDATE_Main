@@ -51,14 +51,16 @@ Notes are organised as **Subject → Notebook → Note**, with `[[links]]` betwe
 - **AI tutor** (optional; needs a Groq API key):
   - Gives hints on a ladder that avoids handing out full solutions.
   - Has examiner and reviewer modes, quizzes and a scripted debugging walkthrough.
-- **App assistant:** finds, creates and organises notes through 31 validated tools. Destructive actions wait for your confirmation.
+- **App assistant:** finds, creates and organises notes through 32 validated tools. Destructive actions wait for your confirmation.
+  - Ask it to name a note or notebook and it reads the content, then proposes a title through the usual rename confirmation. Only saved content is read: up to 1200 characters of a note, or up to 12 note titles and openings for a notebook, sent to Groq.
 - **Spaced review** of notes, quizzes and daily coding challenges.
 - **Simulated terminal and DevOps blocks:** a shell, git, Docker, Kubernetes and CI pipelines, all simulated in the browser for practice.
 
 ### Collaboration
 - Public share links for individual notes.
 - Collaborators with viewer or editor roles, enforced by Postgres row-level security. A database trigger stops editors changing a note's owner or making it public.
-- Global search, trash with restore, and a command palette.
+- Global search, trash with restore for notes, and a command palette.
+- Deleting a subject or notebook asks whether to delete everything inside it or keep the contents. Kept notebooks become uncategorised; kept notes move to a notebook you pick or to a new "Unsorted" one. Either way the delete is permanent and skips the trash. You can only delete subjects and notebooks you own.
 
 ## Architecture
 
@@ -197,6 +199,7 @@ These are known and tracked; they are not hidden.
 - **Notes have no URLs.** Navigation is in React state, so a note can't be bookmarked and the back button doesn't move between notes.
 - **Public notes show the owner's email** as attribution.
 - **The app shell is desktop-first.**
+- **Subject and notebook deletes are several browser requests, not one transaction.** If one fails midway, an empty subject, an empty notebook or an empty "Unsorted" notebook can be left behind, and image files can stay in storage. Kept contents are moved before anything is deleted. A note added to a notebook from another tab during a keep-notes delete can still be deleted with it.
 
 ## License
 

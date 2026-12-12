@@ -21,6 +21,63 @@ export function getFeatures() {
 // Leave out trashed rows (when Trash exists).
 const live = async (query) => ((await getFeatures()).study ? query.is('deleted_at', null) : query);
 
+// Deleting: always collect (or move) first, then delete rows, then delete files,
+// so a failure part-way never loses anything that was meant to be kept.
+const chunks = (arr, size = 100) => {
+  const out = [];
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+  return out;
+};
+
+async function currentUserId() {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error('Not signed in');
+  return user.id;
+}
+
+// Every row of a query, a page at a time (PostgREST caps one response at 1000 rows).
+// `make` builds a fresh query each time; it should be ordered so pages don't shift.
+const PAGE = 1000;
+async function selectAll(make) {
+  const rows = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await make().range(from, from + PAGE - 1);
+    if (error) throw error;
+    rows.push(...(data || []));
+    if (!data || data.length < PAGE) return rows;
+  }
+}
+
+// Storage paths of the image blocks in these notes. Throws on a read error so the
+// caller stops before deleting the rows (after that the paths can't be found).
+async function imagePathsOf(noteIds) {
+  const paths = [];
+  for (const part of chunks(noteIds)) {
+    const rows = await selectAll(() => supabase.from('blocks').select('id, content').in('note_id', part).eq('type', 'image').order('id'));
+    for (const b of rows) if (b.content?.path) paths.push(b.content.path);
+  }
+  return paths;
+}
+
+// Best effort: a file left behind costs storage, never data.
+async function removeImages(paths) {
+  for (const part of chunks(paths)) {
+    try {
+      const { error } = await supabase.storage.from('note-images').remove(part);
+      if (error) console.warn('Image cleanup failed:', error);
+    } catch (err) { console.warn('Image cleanup failed:', err); }
+  }
+}
+
+async function noteIdsIn(notebookIds) {
+  const ids = [];
+  for (const part of chunks(notebookIds)) {
+    const rows = await selectAll(() => supabase.from('notes').select('id').in('notebook_id', part).order('id'));
+    ids.push(...rows.map((n) => n.id));
+  }
+  return ids;
+}
+
 // Subjects
 export async function getSubjects() {
   const { data, error } = await supabase
@@ -57,12 +114,32 @@ export async function renameSubject(id, title) {
   return data;
 }
 
+// Deletes the subject only; its notebooks stay, uncategorised (subject_id is `on delete set null`).
 export async function deleteSubject(id) {
-  const { error } = await supabase
+  const uid = await currentUserId();
+  const { data, error } = await supabase
     .from('subjects')
     .delete()
-    .eq('id', id);
+    .eq('id', id)
+    .eq('user_id', uid)
+    .select('id');
   if (error) throw error;
+  if (!data?.length) throw new Error('Subject not found or not yours');
+}
+
+// Deletes the subject and every notebook of yours in it (trashed ones too), with their notes and images.
+export async function deleteSubjectWithContents(id) {
+  const uid = await currentUserId();
+  const own = await supabase.from('subjects').select('id').eq('id', id).eq('user_id', uid).limit(1);
+  if (own.error) throw own.error;
+  if (!own.data?.length) throw new Error('Subject not found or not yours');
+  const notebookIds = (await selectAll(() => supabase.from('notebooks').select('id').eq('subject_id', id).eq('user_id', uid).order('id'))).map((nb) => nb.id);
+  const paths = await imagePathsOf(await noteIdsIn(notebookIds));
+  // one statement, so all or nothing; the cascade removes their notes and blocks
+  const nbRes = await supabase.from('notebooks').delete().eq('subject_id', id).eq('user_id', uid);
+  if (nbRes.error) throw nbRes.error;
+  await deleteSubject(id);
+  await removeImages(paths);
 }
 
 // Notebooks
@@ -130,14 +207,6 @@ export async function moveNotebooks(ids, subjectId) {
     .select('id');
   if (error) throw error;
   return data || [];
-}
-
-export async function deleteNotebook(id) {
-  const { error } = await supabase
-    .from('notebooks')
-    .delete()
-    .eq('id', id);
-  if (error) throw error;
 }
 
 // Notes
@@ -533,17 +602,14 @@ export async function restoreNote(id) {
   await supabase.from('notebooks').update({ deleted_at: null }).eq('id', data.notebook_id).not('deleted_at', 'is', null);
 }
 
-async function removeNoteImages(noteIds) {
-  if (!noteIds.length) return;
-  const { data } = await supabase.from('blocks').select('content').in('note_id', noteIds).eq('type', 'image');
-  const paths = (data || []).map((b) => b.content?.path).filter(Boolean);
-  if (paths.length) await supabase.storage.from('note-images').remove(paths);
-}
-
+// No error when the note is already gone (emptying the trash deletes a notebook
+// before the notes trashed on their own, and the cascade may have taken them).
 export async function deleteNoteForever(id) {
-  await removeNoteImages([id]).catch(() => {});
-  const { error } = await supabase.from('notes').delete().eq('id', id);
+  const uid = await currentUserId();
+  const paths = await imagePathsOf([id]);
+  const { data, error } = await supabase.from('notes').delete().eq('id', id).eq('user_id', uid).select('id');
   if (error) throw error;
+  if (data?.length) await removeImages(paths);
 }
 
 export async function trashNotebook(id) {
@@ -561,11 +627,36 @@ export async function restoreNotebook(id, deletedAt) {
   if (res.error) throw res.error;
 }
 
-export async function deleteNotebookForever(id) {
-  const { data } = await supabase.from('notes').select('id').eq('notebook_id', id);
-  await removeNoteImages((data || []).map((n) => n.id)).catch(() => {});
-  const { error } = await supabase.from('notebooks').delete().eq('id', id);
+// Owner-scoped: a notebook you can only see (a collaborator's) is refused, not silently skipped.
+async function deleteOwnNotebook(id, uid) {
+  const { data, error } = await supabase.from('notebooks').delete().eq('id', id).eq('user_id', uid).select('id');
   if (error) throw error;
+  if (!data?.length) throw new Error('Notebook not found or not yours');
+}
+
+/** Deletes a notebook with all its notes (trashed ones too) and their images. */
+export async function deleteNotebookForever(id) {
+  const uid = await currentUserId();
+  const paths = await imagePathsOf(await noteIdsIn([id]));
+  await deleteOwnNotebook(id, uid); // the cascade removes its notes and blocks
+  await removeImages(paths);
+}
+
+/** Moves every note (trashed ones stay trashed) into `targetId`, then deletes the empty notebook. */
+export async function deleteNotebookKeepNotes(id, targetId) {
+  if (!targetId) throw new Error('Choose a notebook to move the notes into');
+  if (targetId === id) throw new Error("Notes can't be moved into the notebook being deleted");
+  const uid = await currentUserId();
+  const target = await live(supabase.from('notebooks').select('id').eq('id', targetId).eq('user_id', uid).limit(1));
+  if (target.error) throw target.error;
+  if (!target.data?.length) throw new Error('That notebook is gone or not yours');
+  const moved = await supabase.from('notes').update({ notebook_id: targetId }).eq('notebook_id', id).eq('user_id', uid);
+  if (moved.error) throw moved.error;
+  // anything left behind would go with the cascade: stop rather than lose it
+  const left = await supabase.from('notes').select('id').eq('notebook_id', id).limit(1);
+  if (left.error) throw left.error;
+  if (left.data?.length) throw new Error("Some notes couldn't be moved, so the notebook was kept");
+  await deleteOwnNotebook(id, uid);
 }
 
 /** Everything in the trash: notebooks, and notes trashed on their own. */

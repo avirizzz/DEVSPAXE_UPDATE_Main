@@ -8,6 +8,7 @@ import { motion } from 'framer-motion';
 import RailClock from './RailClock';
 import { SLIDE } from './motionPresets';
 import * as api from '../lib/api';
+import { supabase } from '../lib/supabase';
 import { useContextMenu } from './contextMenuUtils';
 import { useDialog } from './dialogContext';
 import { useTypingPrefs } from '../lib/typingPrefs';
@@ -111,7 +112,9 @@ export default function AppSidebar({
   const tutor = useTutorState();
   const typingLabel = 'Typing sounds & pop-up keyboard';
   const openTyping = (e) => menu.open(e, typingMenuItems(typing, { onOpenSettings: () => onNavigate('settings') }));
-  const { promptAsync, confirmAsync } = useDialog();
+  const { promptAsync, deleteAsync } = useDialog();
+  const [uid, setUid] = useState(null);
+  useEffect(() => { supabase.auth.getUser().then(({ data }) => setUid(data?.user?.id || null)); }, []);
   const needsDb = !features.study;
   const trashLabel = needsDb ? 'Move to trash (run the database update first)' : 'Move to trash';
 
@@ -123,18 +126,25 @@ export default function AppSidebar({
     '-',
     { label: trashLabel, icon: Trash2, danger: true, disabled: needsDb, onSelect: () => rowActions.trashNote?.(n.id) },
   ]);
+  const deleteNotebook = async (nb) => {
+    const targets = notebooks.filter((o) => o.id !== nb.id && (!o.user_id || !uid || o.user_id === uid));
+    if (!targets.some((o) => (o.title || '').trim().toLowerCase() === 'unsorted')) targets.push({ id: 'new', title: 'New notebook "Unsorted"' });
+    const own = nb.id === activeNotebookId && notes.length && notes.every((n) => n.notebook_id === nb.id);
+    const r = await deleteAsync({ kind: 'notebook', name: nb.title || 'Untitled', counts: own ? { notes: notes.length } : undefined, targets });
+    if (r) rowActions.deleteNotebook?.(nb.id, r);
+  };
   const notebookMenu = (e, nb) => menu.open(e, [
     { label: 'Open', icon: ExternalLink, onSelect: () => { onSelectNotebook(nb.id); setLevel('notes'); } },
     { label: 'New note here', icon: FilePlus, onSelect: () => rowActions.newNoteIn?.(nb.id) },
     { label: 'Rename…', icon: Pencil, onSelect: async () => { const t = await promptAsync('Rename notebook', '', nb.title || ''); if (t && t.trim()) rowActions.renameNotebook?.(nb.id, t.trim()); } },
     '-',
-    { label: trashLabel, icon: Trash2, danger: true, disabled: needsDb, onSelect: async () => { if (await confirmAsync('Move notebook to trash?', `“${nb.title || 'Untitled'}” and its notes go to the trash. You can restore them for 30 days.`)) rowActions.trashNotebook?.(nb.id); } },
+    { label: 'Delete notebook…', icon: Trash2, danger: true, disabled: !!(nb.user_id && uid && nb.user_id !== uid), onSelect: () => deleteNotebook(nb) },
   ]);
   const subjectMenu = (e, sub) => menu.open(e, [
     { label: 'Open', icon: ExternalLink, onSelect: () => pickSubject(sub.id) },
     { label: 'Rename…', icon: Pencil, onSelect: async () => { const t = await promptAsync('Rename subject', '', sub.title || ''); if (t && t.trim()) rowActions.renameSubject?.(sub.id, t.trim()); } },
     '-',
-    { label: 'Delete subject', icon: Trash2, danger: true, onSelect: async () => { if (await confirmAsync('Delete subject?', 'The notebooks inside it are kept — they just become uncategorised.')) rowActions.deleteSubject?.(sub.id); } },
+    { label: 'Delete subject…', icon: Trash2, danger: true, onSelect: async () => { const r = await deleteAsync({ kind: 'subject', name: sub.title || 'Untitled' }); if (r) rowActions.deleteSubject?.(sub.id, r); } },
   ]);
   const [expanded, setExpanded] = useState(() => localStorage.getItem('navExpanded') !== 'false');
   // Which screen the navigator shows; independent of the open note.

@@ -173,19 +173,19 @@ export default function DockerBlock({ block, onUpdate, readOnly = false, blockAc
   const editorHeight = height || Math.max(120, Math.min(460, shownText.split('\n').length * 19 + 24));
 
   return (
-    <div onContextMenu={onContextMenu} className="flex flex-col overflow-hidden rounded-xl border border-app-border bg-surface transition-colors hover:border-app-border-strong">
+    <div onContextMenu={onContextMenu} className="cq flex flex-col overflow-hidden rounded-xl border border-app-border bg-surface transition-colors hover:border-app-border-strong">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-app-border bg-surface-bg px-3 py-2">
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Container size={14} className="shrink-0 text-[#1d63ed]" aria-hidden="true" />
           <span className="text-xs font-semibold text-ink">Dockerfile</span>
           <span className={`flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold ${errors.length ? 'bg-danger-wash text-danger' : passed === counted.length ? 'bg-green-500/10 text-green-700 dark:text-green-400' : 'bg-amber-500/10 text-amber-700 dark:text-amber-400'}`}>
             {errors.length ? <XCircle size={11} /> : <CheckCircle2 size={11} />} {passed}/{counted.length} checks pass
           </span>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           {!readOnly && (
             <button type="button" onClick={(e) => menu.open(e, DOCKER_TEMPLATES.map((t) => ({ label: t.label, onSelect: () => applyTemplate(t) })))}
-              className="flex items-center gap-1 rounded px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-ink-muted hover:bg-surface-hover hover:text-ink"><LayoutTemplate size={11} /> Templates</button>
+              className="flex items-center gap-1 rounded px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-ink-muted hover:bg-surface-hover hover:text-ink"><LayoutTemplate size={11} /> <span className="blk-label">Templates</span></button>
           )}
           {running ? (
             <button type="button" onClick={stopRun} className="flex items-center gap-1.5 rounded-md bg-red-500/15 px-2.5 py-1 text-xs font-medium text-danger hover:bg-red-500/25"><Square size={12} /> Stop</button>

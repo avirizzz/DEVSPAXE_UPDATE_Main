@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { __resetTutorForTests } from '../../src/lib/tutor/bus.js';
+import { resultContent } from '../../src/lib/tutor/agent.js';
 import { TOOLS, TOOL_NAMES, getTool, validateTool, previewTool, runTool, executeChipAction, outlineDoc, needsConfirm } from '../../src/lib/tutor/tools.js';
 
 const NOW = Date.parse('2026-11-15T12:00:00Z');
@@ -209,6 +210,27 @@ describe('running', () => {
     assert.deepEqual(r.data.notes.map((n) => n.id), ['n1']);
     assert.deepEqual(r.data.activity, { days: 2, edits: 5 });
     assert.ok(JSON.stringify(r.data).length < 2000);
+  });
+
+  test('read_content: validates kind and id, reads a note, and a big notebook still fits what is sent back', async () => {
+    assert.equal(validateTool(getTool('read_content'), { kind: 'subject', id: 's1' }, SNAP()).ok, false);
+    assert.equal(validateTool(getTool('read_content'), { kind: 'note', id: 'zzz' }, SNAP()).ok, false);
+    assert.equal(validateTool(getTool('read_content'), { kind: 'notebook', id: 'n1' }, SNAP()).ok, false);
+    const long = 'word '.repeat(600);
+    const f = fakes({ api: { getSearchIndex: () => [{ id: 'n1', title: 'Stacks', notebook_id: 'nb1', updated_at: day(-1), text: long }] } });
+    const { r } = await exec('read_content', { kind: 'note', id: 'n1' }, f);
+    assert.equal(r.data.notebookId, 'nb1');
+    assert.ok(r.data.text.length > 0 && r.data.text.length <= 1200);
+    assert.ok(!r.summary.includes('word'));
+    const snapshot = SNAP();
+    snapshot.notes = Array.from({ length: 30 }, (_, i) => ({ id: `m${i}`, title: 'T'.repeat(100), notebookId: 'nb1', updated_at: day(-i) }));
+    const f2 = fakes({ api: { getSearchIndex: () => snapshot.notes.map((n) => ({ id: n.id, notebook_id: 'nb1', text: long })) } });
+    const big = await exec('read_content', { kind: 'notebook', id: 'nb1' }, f2, { snapshot });
+    assert.equal(big.r.data.noteCount, 30);
+    assert.ok(big.r.data.notes.length >= 1 && big.r.data.notes.length <= 12);
+    const content = resultContent(big.r);
+    assert.ok(content.length <= 2000);
+    assert.ok(JSON.parse(content).data, 'data survives');
   });
 
   test('start_quiz: opens the note, waits for it, starts the quiz; a note that never registers is a failure', async () => {

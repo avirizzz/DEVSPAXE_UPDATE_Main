@@ -12,6 +12,7 @@ import VaultView from '../components/receipts/VaultView';
 import ReceiptNudge from '../components/receipts/ReceiptNudge';
 import TypingFeedback from '../components/TypingFeedback';
 import ShortcutsSheet from '../components/ShortcutsSheet';
+import { useDialog } from '../components/dialogContext';
 import { toggleTerminal, useTerminalState } from '../lib/terminal/bus';
 
 // The terminal (xterm, the shell, Python, git, docker…) is a lot of code: it loads the first time it's opened.
@@ -260,15 +261,6 @@ export default function Dashboard({ session }) {
     }
   }, []);
 
-  const handleHomeDeleteSubject = useCallback(async (id) => {
-    try {
-      await api.deleteSubject(id);
-      setSubjects(prev => prev.filter(s => s.id !== id));
-    } catch (err) {
-      console.error('Failed to delete subject:', err);
-    }
-  }, []);
-
   const handleGoHome = useCallback(() => {
     setActiveNoteId(null);
     setViewMode('editor');
@@ -279,13 +271,46 @@ export default function Dashboard({ session }) {
     setNotes((prev) => prev.map((n) => (n.id === id ? { ...n, ...patch } : n)));
     setAllNotes((prev) => prev.map((n) => (n.id === id ? { ...n, ...patch } : n)));
   }, []);
-  const reloadTree = useCallback(async () => {
+  // `openNotebookId` is for a caller that has just changed the open notebook (this closure still holds the old one).
+  const reloadTree = useCallback(async ({ openNotebookId } = {}) => {
     const [subData, nbData] = await Promise.all([api.getSubjects(), api.getNotebooks()]);
     setSubjects(subData || []);
     setNotebooks(nbData || []);
-    if (activeNotebookId) setNotes(await api.getNotes(activeNotebookId));
+    const nbId = openNotebookId !== undefined ? openNotebookId : activeNotebookId;
+    if (nbId) setNotes(await api.getNotes(nbId));
     refreshNotes();
   }, [activeNotebookId, refreshNotes]);
+
+  // Deleting: the open note/notebook is closed first when it is about to go, and
+  // every failure is shown (the api calls never delete anything that was meant to be kept).
+  const { alertAsync } = useDialog();
+  const closeIfIn = useCallback((notebookIds) => {
+    const noteNb = allNotesRef.current.find((n) => n.id === activeNoteId)?.notebook_id;
+    if (activeNotebookId && notebookIds.includes(activeNotebookId)) { setActiveNotebookId(null); setActiveNoteId(null); setNotes([]); return true; }
+    if (noteNb && notebookIds.includes(noteNb)) { setActiveNoteId(null); }
+    return false;
+  }, [activeNoteId, activeNotebookId]);
+
+  const handleHomeDeleteSubject = useCallback(async (id, { mode = 'keep' } = {}) => {
+    let openNotebookId;
+    try {
+      if (mode === 'all') {
+        const inSubject = notebooks.filter((nb) => nb.subject_id === id).map((nb) => nb.id);
+        if (closeIfIn(inSubject)) openNotebookId = null;
+        await api.deleteSubjectWithContents(id);
+      } else if (mode === 'keep') {
+        await api.deleteSubject(id);
+      } else {
+        throw new Error(`Unknown delete mode: ${mode}`);
+      }
+      setSubjects((prev) => prev.filter((s) => s.id !== id));
+      setActiveSubjectId((prev) => (prev === id ? null : prev));
+    } catch (err) {
+      console.error('Failed to delete subject:', err);
+      await alertAsync("Couldn't delete the subject", err?.message || 'Something went wrong.');
+    }
+    await reloadTree({ openNotebookId }).catch((err) => console.error('Failed to reload after deleting a subject:', err));
+  }, [notebooks, closeIfIn, alertAsync, reloadTree]);
   const noteActions = useMemo(() => ({
     togglePin: async (id, pinned) => { patchNote(id, { pinned }); try { await api.setNotePinned(id, pinned); } catch (err) { console.error(err); patchNote(id, { pinned: !pinned }); } },
     renameNote: async (id, title) => { patchNote(id, { title }); await api.renameNote(id, title).catch((err) => console.error(err)); },
@@ -300,20 +325,38 @@ export default function Dashboard({ session }) {
     },
     newNoteIn: async (notebookId) => { const note = await api.createNote(notebookId, 'New Note'); handleSelectNote(note.id, notebookId); },
     renameNotebook: async (id, title) => { setNotebooks((prev) => prev.map((nb) => (nb.id === id ? { ...nb, title } : nb))); await api.renameNotebook(id, title).catch((err) => console.error(err)); },
-    trashNotebook: async (id) => {
+    // { mode: 'all' } deletes it with its notes; { mode: 'keep', targetId: <notebook id> | 'new' } moves the notes there first
+    deleteNotebook: async (id, { mode, targetId } = {}) => {
+      let openNotebookId;
       try {
-        await api.trashNotebook(id);
+        if (mode === 'all') {
+          if (closeIfIn([id])) openNotebookId = null;
+          await api.deleteNotebookForever(id);
+        } else if (mode === 'keep') {
+          if (!targetId) throw new Error('Choose a notebook to move the notes into.');
+          const target = targetId === 'new' ? (await api.createNotebook('Unsorted', null)).id : targetId;
+          await api.deleteNotebookKeepNotes(id, target);
+          if (id === activeNotebookId) {
+            setActiveNotebookId(target);
+            setActiveSubjectId(notebooks.find((nb) => nb.id === target)?.subject_id ?? null);
+            openNotebookId = target;
+          }
+        } else {
+          throw new Error(`Unknown delete mode: ${mode}`);
+        }
         setNotebooks((prev) => prev.filter((nb) => nb.id !== id));
-        if (id === activeNotebookId) { setActiveNotebookId(null); setActiveNoteId(null); setNotes([]); }
-        refreshNotes();
-      } catch (err) { console.error('Move notebook to trash failed:', err); }
+      } catch (err) {
+        console.error('Failed to delete notebook:', err);
+        await alertAsync("Couldn't delete the notebook", err?.message || 'Something went wrong.');
+      }
+      await reloadTree({ openNotebookId }).catch((err) => console.error('Failed to reload after deleting a notebook:', err));
     },
     renameSubject: (id, title) => handleHomeRenameSubject(id, title),
-    deleteSubject: (id) => handleHomeDeleteSubject(id),
+    deleteSubject: (id, opts) => handleHomeDeleteSubject(id, opts),
     addToReview: async (id) => { const at = new Date(Date.now() + 86400000).toISOString(); patchNote(id, { review_at: at, review_step: 0 }); await api.addToReview(id).catch((err) => console.error(err)); },
     markReviewed: async (note) => { try { patchNote(note.id, await api.markReviewed(note)); } catch (err) { console.error(err); } },
     removeFromReview: async (id) => { patchNote(id, { review_at: null, review_step: 0 }); await api.removeFromReview(id).catch((err) => console.error(err)); },
-  }), [patchNote, reloadTree, refreshNotes, activeNoteId, activeNotebookId, handleSelectNote, handleHomeRenameSubject, handleHomeDeleteSubject]);
+  }), [patchNote, reloadTree, activeNoteId, activeNotebookId, notebooks, closeIfIn, alertAsync, handleSelectNote, handleHomeRenameSubject, handleHomeDeleteSubject]);
   const openLocalGraph = useCallback((id) => { setGraphFocusId(id); setViewMode('graph'); }, []);
   const navigate = useCallback((mode) => { if (mode === 'graph') setGraphFocusId(null); setViewMode(mode); }, []);
 

@@ -502,3 +502,14 @@ body {
   .reveal, .pop-in, .tutor-caret, .flame-lit { animation: none; }
   .grow-rule::after, .grow-edge::after { transition: none; }
 }
+
+/* Block headers respond to the block's own width (container queries, plain CSS: Tailwind 3 has no @container). */
+.cq { container-type: inline-size; container-name: blk; }
+.blk-more { display: none; }
+@container blk (max-width: 560px) {
+  .blk-label { display: none !important; }
+}
+@container blk (max-width: 380px) {
+  .blk-extra { display: none !important; }
+  .blk-more { display: block; }
+}

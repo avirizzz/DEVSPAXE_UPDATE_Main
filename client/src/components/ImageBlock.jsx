@@ -155,18 +155,18 @@ export default function ImageBlock({ block, onUpdate, readOnly = false }) {
       aria-label={readOnly ? 'Image' : 'Image block — paste or drop an image to upload'}
     >
       {/* Header */}
-      <div className="flex items-center justify-between px-3 py-2 bg-surface-bg border-b border-app-border shrink-0">
-        <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-2 px-3 py-2 bg-surface-bg border-b border-app-border shrink-0">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           <span className="text-[10px] font-bold text-ink-muted uppercase tracking-wider">Image</span>
           {readOnly ? (
-            blockTitle ? <span className="text-xs text-ink-soft ml-2">{blockTitle}</span> : null
+            blockTitle ? <span className="min-w-0 truncate text-xs text-ink-soft ml-2">{blockTitle}</span> : null
           ) : (
             <input
               type="text"
               placeholder="Name this block..."
               value={blockTitle}
               onChange={(e) => onUpdate({ content: { ...content, title: e.target.value } })}
-              className="bg-transparent border-none outline-none text-xs text-ink-soft placeholder:text-ink-muted ml-2 w-32 focus:text-ink transition-colors"
+              className="bg-transparent border-none outline-none text-xs text-ink-soft placeholder:text-ink-muted ml-2 w-32 min-w-0 flex-1 max-w-[16rem] truncate focus:text-ink transition-colors"
             />
           )}
         </div>

@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect, useContext } from 'react';
-import { Play, Loader2, Copy, ChevronDown, Link, ExternalLink, Terminal, Eye, ListChecks, Plus, Trash2, FileDown, FileCode, Languages, WrapText, ALargeSmall, Eraser, TextCursorInput, FlaskConical, Square, Cpu, RotateCcw, Sparkles, SquareTerminal, GraduationCap } from 'lucide-react';
+import { Play, Loader2, Copy, ChevronDown, Link, ExternalLink, Terminal, Eye, ListChecks, Plus, Trash2, FileDown, FileCode, Languages, WrapText, ALargeSmall, Eraser, TextCursorInput, FlaskConical, Square, Cpu, RotateCcw, Sparkles, SquareTerminal, GraduationCap, MoreHorizontal } from 'lucide-react';
 import { openBlockInTerminal } from '../lib/terminal/openBlock';
 import Editor from '@monaco-editor/react';
 import { executeCode, executeBatch, traceCode } from '../lib/codeRunner';
@@ -77,6 +77,7 @@ export default function CodeBlock({ block, allBlocks = [], onUpdate, readOnly = 
   const menu = useContextMenu();
   const editorRef = useRef(null);
   const titleRef = useRef(null);
+  const [showMore, setShowMore] = useState(false);
   const runRef = useRef(null);
   const [wrap, setWrap] = useState(() => readPref('code_wrap', true));
   const [fontSize, setFontSize] = useState(() => readPref('code_font_size', 14));
@@ -566,12 +567,12 @@ export default function CodeBlock({ block, allBlocks = [], onUpdate, readOnly = 
   };
 
   return (
-    <div ref={rootRef} onContextMenu={onContextMenu} className="rounded-xl border border-app-border bg-surface group transition-colors duration-200 ease-axis hover:border-app-border-strong focus-within:border-accent/45 flex flex-col">
+    <div ref={rootRef} onContextMenu={onContextMenu} className="cq rounded-xl border border-app-border bg-surface group transition-colors duration-200 ease-axis hover:border-app-border-strong focus-within:border-accent/45 flex flex-col">
       {/* Header */}
-      <div className="flex items-center justify-between px-3 py-2 bg-surface-bg border-b border-app-border rounded-t-xl">
-        <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-2 px-3 py-2 bg-surface-bg border-b border-app-border rounded-t-xl">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           {/* Language Selector */}
-          <div className="relative">
+          <div className="relative shrink-0">
             <button
               onClick={() => !readOnly && setShowLangDropdown(!showLangDropdown)}
               className={`flex items-center gap-1.5 text-xs font-medium px-2 py-1 rounded-md transition-colors ${readOnly ? 'cursor-default' : 'hover:bg-surface-hover'}`}
@@ -602,7 +603,7 @@ export default function CodeBlock({ block, allBlocks = [], onUpdate, readOnly = 
           </div>
 
           {readOnly ? (
-            blockTitle ? <span className="text-xs text-ink-soft ml-2">{blockTitle}</span> : null
+            blockTitle ? <span className="min-w-0 truncate text-xs text-ink-soft ml-2">{blockTitle}</span> : null
           ) : (
             <input
               ref={titleRef}
@@ -610,21 +611,21 @@ export default function CodeBlock({ block, allBlocks = [], onUpdate, readOnly = 
               placeholder="Name this block..."
               value={blockTitle}
               onChange={(e) => onUpdate({ content: { ...block.content, title: e.target.value } })}
-              className="bg-transparent border-none outline-none text-xs text-ink-soft placeholder:text-ink-muted ml-2 w-32 focus:text-ink transition-colors"
+              className="bg-transparent border-none outline-none text-xs text-ink-soft placeholder:text-ink-muted ml-2 w-32 min-w-0 flex-1 max-w-[16rem] truncate focus:text-ink transition-colors"
             />
           )}
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           {isWebLang && compatibleBlocks.length > 0 && (
-            <div className="relative">
+            <div className="blk-extra relative">
               <button
                 onClick={() => !readOnly && setShowLinkDropdown(!showLinkDropdown)}
                 title="Link to block"
                 className={`flex items-center gap-1 px-2 py-1 text-[10px] uppercase tracking-wider font-bold rounded transition-colors ${linkedBlock ? 'text-primary bg-primary/10' : 'text-ink-muted hover:text-ink hover:bg-surface-hover'} ${readOnly ? 'cursor-default' : ''}`}
               >
                 <Link size={12} />
-                {linkedBlock ? 'Linked' : 'Link'}
+                <span className="blk-label">{linkedBlock ? 'Linked' : 'Link'}</span>
               </button>
               {showLinkDropdown && (
                 <>
@@ -655,46 +656,48 @@ export default function CodeBlock({ block, allBlocks = [], onUpdate, readOnly = 
           )}
           {browserPy && (
             <span title={`Runs in your browser with NumPy, pandas, scikit-learn and matplotlib${datasets.length ? ` · datasets here: ${datasets.map((d) => d.content.name).join(', ')}` : ''}. Variables carry over between Python blocks on this page.`}
-              className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary bg-primary/10">
-              <Cpu size={11} /> In browser · ML
+              className="blk-extra flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary bg-primary/10">
+              <Cpu size={11} /> <span className="blk-label">In browser · ML</span>
             </span>
           )}
           {!readOnly && isChallenge && (
             <button
               onClick={() => resetToStarter(false)}
               title={`Reset ${langObj.label} to the starter (right-click the block to reset every language)`}
-              className="flex items-center gap-1 px-2 py-1 text-[10px] uppercase tracking-wider font-bold text-ink-muted hover:text-ink hover:bg-surface-hover rounded transition-colors"
+              className="blk-extra flex items-center gap-1 px-2 py-1 text-[10px] uppercase tracking-wider font-bold text-ink-muted hover:text-ink hover:bg-surface-hover rounded transition-colors"
             >
-              <RotateCcw size={11} /> Reset
+              <RotateCcw size={11} /> <span className="blk-label">Reset</span>
             </button>
           )}
           {!readOnly && !isChallenge && (
             <button
               onClick={handleInsertBoilerplate}
               title="Insert Boilerplate"
-              className="px-2 py-1 text-[10px] uppercase tracking-wider font-bold text-ink-muted hover:text-ink hover:bg-surface-hover rounded transition-colors"
+              aria-label="Insert Boilerplate"
+              className="blk-extra flex items-center gap-1 px-2 py-1 text-[10px] uppercase tracking-wider font-bold text-ink-muted hover:text-ink hover:bg-surface-hover rounded transition-colors"
             >
-              Boilerplate
+              <FileCode size={12} className="shrink-0" />
+              <span className="blk-label">Boilerplate</span>
             </button>
           )}
           {supportsStdin && (
             <button
               onClick={() => setShowInput(!showInput)}
               title="Program input (stdin)"
-              className={`flex items-center gap-1 px-2 py-1 text-[10px] uppercase tracking-wider font-bold rounded transition-colors ${showInput || stdin ? 'text-primary bg-primary/10' : 'text-ink-muted hover:text-ink hover:bg-surface-hover'}`}
+              className={`blk-extra flex items-center gap-1 px-2 py-1 text-[10px] uppercase tracking-wider font-bold rounded transition-colors ${showInput || stdin ? 'text-primary bg-primary/10' : 'text-ink-muted hover:text-ink hover:bg-surface-hover'}`}
             >
               <Terminal size={12} />
-              Input
+              <span className="blk-label">Input</span>
             </button>
           )}
           {supportsTests && (
             <button
               onClick={() => setShowTests(!showTests)}
               title="Test cases"
-              className={`flex items-center gap-1 px-2 py-1 text-[10px] uppercase tracking-wider font-bold rounded transition-colors ${showTests || testCases.length > 0 ? 'text-primary bg-primary/10' : 'text-ink-muted hover:text-ink hover:bg-surface-hover'}`}
+              className={`blk-extra flex items-center gap-1 px-2 py-1 text-[10px] uppercase tracking-wider font-bold rounded transition-colors ${showTests || testCases.length > 0 ? 'text-primary bg-primary/10' : 'text-ink-muted hover:text-ink hover:bg-surface-hover'}`}
             >
               <ListChecks size={12} />
-              Tests{testCases.length > 0 ? ` (${testCases.length})` : ''}
+              <span className="blk-label">Tests{testCases.length > 0 ? ` (${testCases.length})` : ''}</span>
             </button>
           )}
           {supportsTrace && !readOnly && (
@@ -702,29 +705,58 @@ export default function CodeBlock({ block, allBlocks = [], onUpdate, readOnly = 
               onClick={handleVisualize}
               disabled={tracing}
               title="Trace this code's variables, line by line"
-              className="flex items-center gap-1 px-2 py-1 text-[10px] uppercase tracking-wider font-bold rounded transition-colors text-ink-muted hover:text-ink hover:bg-surface-hover disabled:opacity-50"
+              className="blk-extra flex items-center gap-1 px-2 py-1 text-[10px] uppercase tracking-wider font-bold rounded transition-colors text-ink-muted hover:text-ink hover:bg-surface-hover disabled:opacity-50"
             >
               {tracing ? <Loader2 size={12} className="animate-spin" /> : <Eye size={12} />}
-              Visualize
+              <span className="blk-label">Visualize</span>
             </button>
           )}
-          <CopyButton text={code} title="Copy all the code in this block" />
+          <CopyButton text={code} label={<span className="blk-label">Copy</span>} title="Copy all the code in this block" />
           {!isWebLang && (
             <button
               type="button"
               onClick={() => openBlockInTerminal(block)}
               aria-label="Open in terminal"
               title="Open in terminal — the code becomes a file in ~/notes, and runs there (⌘⇧Enter)"
-              className="flex items-center justify-center rounded p-1.5 text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink"
+              className="flex shrink-0 items-center justify-center rounded p-1.5 text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink"
             >
               <SquareTerminal size={13} aria-hidden="true" />
             </button>
           )}
+          {/* Narrow blocks (< 380px): the less-used controls move here. */}
+          <div className="blk-more relative">
+            <button type="button" onClick={() => setShowMore((v) => !v)} aria-label="More block actions" aria-haspopup="menu" aria-expanded={showMore} title="More"
+              className="flex shrink-0 items-center justify-center rounded p-1.5 text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink">
+              <MoreHorizontal size={14} aria-hidden="true" />
+            </button>
+            {showMore && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setShowMore(false)} />
+                <div role="menu" className="absolute top-full right-0 mt-1 bg-surface-hover border border-app-border-strong rounded-lg shadow-2xl py-1 z-50 min-w-[170px] max-w-[min(260px,80vw)] max-h-60 overflow-y-auto custom-scrollbar">
+                  {[
+                    !readOnly && isChallenge && { label: 'Reset to starter', icon: RotateCcw, run: () => resetToStarter(false) },
+                    !readOnly && !isChallenge && { label: 'Insert boilerplate', icon: FileCode, run: handleInsertBoilerplate },
+                    supportsStdin && { label: 'Program input', icon: Terminal, run: () => setShowInput(!showInput) },
+                    supportsTests && { label: `Tests${testCases.length > 0 ? ` (${testCases.length})` : ''}`, icon: ListChecks, run: () => setShowTests(!showTests) },
+                    supportsTrace && !readOnly && { label: 'Visualize', icon: Eye, disabled: tracing, run: handleVisualize },
+                    ...(isWebLang && !readOnly ? [{ label: 'Link: none', icon: Link, run: () => handleLinkBlock(null) },
+                      ...compatibleBlocks.map((b) => ({ label: `Link: ${b.content?.title || b.language}`, icon: Link, run: () => handleLinkBlock(b.id) }))] : []),
+                  ].filter(Boolean).map((it) => (
+                    <button key={it.label} role="menuitem" disabled={it.disabled} onClick={() => { setShowMore(false); it.run(); }}
+                      className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-ink-soft transition-colors hover:bg-surface-sunk disabled:opacity-50">
+                      <it.icon size={12} className="shrink-0" /> <span className="truncate">{it.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
           <button
             onClick={handleRun}
             disabled={running && !browserPy}
             title={running && browserPy ? 'Stop (restarts Python)' : undefined}
-            className={`flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md transition-colors disabled:opacity-50 ${running && browserPy ? 'bg-red-500/15 text-danger hover:bg-red-500/25' : 'bg-primary text-accent-ink hover:bg-primary/85'}`}
+            aria-label={isWebLang ? 'Preview' : running && browserPy ? 'Stop' : 'Run'}
+            className={`flex shrink-0 items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md transition-colors disabled:opacity-50 ${running && browserPy ? 'bg-red-500/15 text-danger hover:bg-red-500/25' : 'bg-primary text-accent-ink hover:bg-primary/85'}`}
           >
             {running && browserPy ? <Square size={12} /> : running ? <Loader2 size={12} className="animate-spin" /> : <Play size={12} />}
             {isWebLang ? 'Preview' : running && browserPy ? 'Stop' : 'Run'}

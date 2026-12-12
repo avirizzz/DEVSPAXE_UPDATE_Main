@@ -61,12 +61,14 @@ Confirmed, present in the codebase:
 - Python execution tracing on the server: the student's own variables
   animate line by line.
 - Subjects, notebooks, notes, knowledge graph (force-directed canvas), global
-  search, trash with restore, command palette, public note sharing,
+  search, trash with restore for notes, permanent subject/notebook delete
+  with a keep-or-delete-contents choice, command palette, public note sharing,
   collaborators with viewer/editor roles (owner and visibility columns locked
   by a database trigger).
 - Study features: AI tutor (Groq; hint ladder, examiner/reviewer modes,
-  guarded against giving full solutions), an app agent with 31 validated
-  tools and user confirmation for destructive actions, spaced review,
+  guarded against giving full solutions), an app agent with 32 validated
+  tools (including AI-suggested titles for notes and notebooks) and user
+  confirmation for destructive actions, spaced review,
   quizzes, daily coding challenges.
 - Supabase auth + Postgres with row-level security; an Express service for
   server-side code execution and the tutor.

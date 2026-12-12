@@ -145,7 +145,7 @@ export default function HomeView({
   onTreeChanged,
 }) {
   const setRegisterOpen = (v) => onRegisterOpenChange?.(v);
-  const { confirmAsync, promptAsync } = useDialog();
+  const { deleteAsync, promptAsync } = useDialog();
   const [recentNotes, setRecentNotes] = useState([]);
   const [activity, setActivity] = useState(null); // [{day, edits}] or null when not tracked yet
   const [loading, setLoading] = useState(true);
@@ -231,11 +231,8 @@ export default function HomeView({
 
   const handleDeleteSubject = async (e, s) => {
     e.stopPropagation();
-    const ok = await confirmAsync(
-      'Delete subject?',
-      'The notebooks inside it are kept — they just become uncategorised.'
-    );
-    if (ok) onDeleteSubject?.(s.id);
+    const r = await deleteAsync({ kind: 'subject', name: s.title || 'Untitled' });
+    if (r) onDeleteSubject?.(s.id, r);
   };
 
   const panel = 'flex min-w-0 flex-col gap-4 p-6';

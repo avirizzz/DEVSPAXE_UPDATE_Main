@@ -328,10 +328,10 @@ export default function WebProjectBlock({ block, onUpdate, readOnly = false, hei
   const isLoading = status === 'booting' || status === 'installing';
 
   return (
-    <div className="rounded-xl border border-app-border bg-surface flex flex-col overflow-hidden group transition-all hover:border-app-border-strong">
+    <div className="cq rounded-xl border border-app-border bg-surface flex flex-col overflow-hidden group transition-all hover:border-app-border-strong">
       {/* Header */}
-      <div className="flex items-center justify-between px-3 py-2 bg-surface-bg border-b border-app-border">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-2 bg-surface-bg border-b border-app-border">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           {/* Status dot */}
           <div className="flex items-center gap-1.5">
             <div
@@ -362,14 +362,14 @@ export default function WebProjectBlock({ block, onUpdate, readOnly = false, hei
             </div>
           )}
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           <button
             onClick={() => setShowTerminal((t) => !t)}
             className={`flex items-center gap-1.5 px-2 py-1 text-[10px] uppercase tracking-wider font-bold rounded transition-colors ${
               showTerminal ? 'text-[#d4c94a] bg-[#d4c94a]/10' : 'text-ink-muted hover:text-ink hover:bg-surface-hover'
             }`}
           >
-            <TerminalIcon size={11} /> Console
+            <TerminalIcon size={11} /> <span className="blk-label">Console</span>
           </button>
           {previewUrl && (
             <>
@@ -377,14 +377,14 @@ export default function WebProjectBlock({ block, onUpdate, readOnly = false, hei
                 onClick={() => { if (iframeRef.current) iframeRef.current.src = previewUrl; }}
                 className="flex items-center gap-1.5 px-2 py-1 text-[10px] uppercase tracking-wider font-bold text-ink-muted hover:text-ink hover:bg-surface-hover rounded transition-colors"
               >
-                <RefreshCw size={11} /> Refresh
+                <RefreshCw size={11} /> <span className="blk-label">Refresh</span>
               </button>
               <button
                 onClick={() => setExpandedPreview(true)}
                 className="flex items-center gap-1.5 px-2 py-1 text-[10px] uppercase tracking-wider font-bold text-ink-muted hover:text-primary hover:bg-[#d4c94a]/10 rounded transition-colors"
                 title="Expand preview to full screen"
               >
-                <Maximize2 size={11} /> Expand
+                <Maximize2 size={11} /> <span className="blk-label">Expand</span>
               </button>
             </>
           )}

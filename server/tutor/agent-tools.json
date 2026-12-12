@@ -426,6 +426,34 @@
     }
   },
   {
+    "name": "read_content",
+    "description": "Read a note, or a notebook's note titles, to suggest a title. Then call rename.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "note",
+            "notebook"
+          ],
+          "description": "What to read."
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "Id of the note or notebook."
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "suggest_next",
     "description": "Suggest what to study next.",
     "parameters": {

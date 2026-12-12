@@ -35,6 +35,7 @@ function RailBtn({ onClick, active, title, icon: Icon, label, showLabel }) {
 export default function EditorToolbar({ editor, commands = [] }) {
   const [expanded, setExpanded] = useState(false);
   const sizeInputRef = useRef(null);
+  const railRef = useRef(null);
   const typing = useTypingPrefs();
   const terminal = useTerminalState();
   // On wide screens the tutor panel (w-80) sits at the right edge: stay clear of it.
@@ -67,6 +68,22 @@ export default function EditorToolbar({ editor, commands = [] }) {
     }
   }, [expanded]);
 
+  // Expanded rail closes on Escape or a pointerdown outside it (menus opened from it count as inside).
+  useEffect(() => {
+    if (!expanded) return;
+    const onDown = (e) => {
+      if (railRef.current?.contains(e.target) || e.target.closest?.('[role="menu"]')) return;
+      setExpanded(false);
+    };
+    const onKey = (e) => { if (e.key === 'Escape') setExpanded(false); };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [expanded]);
+
   if (!editor) return null;
 
   const quickFormats = FORMAT_ACTIONS.filter((a) => QUICK_FORMAT_IDS.includes(a.id));
@@ -77,11 +94,16 @@ export default function EditorToolbar({ editor, commands = [] }) {
   // stay centred in the part of the screen the note still has when the terminal is docked below
   if (terminal.open && terminal.maximized) return null;
   return (
+    // Frame: below the 56px top bar, above the viewport bottom (or the terminal). The rail centres in it and scrolls if taller.
     <div
-      className={`fixed right-4 ${tutorPanel ? 'lg:right-[21rem]' : ''} top-1/2 -translate-y-1/2 z-40 flex flex-col gap-1 rounded-xl border border-app-border-strong bg-surface-hover shadow-lg transition-all ${
+      className={`pointer-events-none fixed right-4 ${tutorPanel ? 'lg:right-[21rem]' : ''} top-16 z-40 flex items-center`}
+      style={{ bottom: terminal.open ? `${terminal.height + 8}px` : '8px' }}
+    >
+    <div
+      ref={railRef}
+      className={`pointer-events-auto flex max-h-full flex-col gap-1 overflow-y-auto overscroll-contain rounded-xl border border-app-border-strong bg-surface-hover shadow-lg transition-[width,padding] [scrollbar-width:thin] ${
         expanded ? 'w-44 p-2' : 'w-10 p-1 items-center'
       }`}
-      style={terminal.open ? { top: `calc((100vh - ${terminal.height}px) / 2)`, maxHeight: `calc(100vh - ${terminal.height}px - 16px)`, overflowY: 'auto' } : undefined}
     >
       {expanded ? (
         <FontSizeControl editor={editor} inputRef={sizeInputRef} className="mb-1" />
@@ -206,12 +228,13 @@ export default function EditorToolbar({ editor, commands = [] }) {
         title={expanded ? 'Collapse toolbar' : 'More options'}
         aria-label={expanded ? 'Collapse toolbar' : 'Expand toolbar for more options'}
         aria-expanded={expanded}
-        className={`flex items-center justify-center rounded-md text-ink-muted hover:text-primary hover:bg-surface-sunk transition-colors ${expanded ? 'w-full gap-2 px-2 py-1.5 text-xs' : 'h-8 w-8'}`}
+        className={`flex shrink-0 items-center justify-center rounded-md text-ink-muted hover:text-primary hover:bg-surface-sunk transition-colors ${expanded ? 'sticky bottom-0 w-full gap-2 bg-surface-hover px-2 py-1.5 text-xs' : 'h-8 w-8'}`}
       >
         {expanded ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />}
         {expanded && <span>Fewer options</span>}
       </button>
       {typingMenu.element}
+    </div>
     </div>
   );
 }

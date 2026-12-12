@@ -88,10 +88,10 @@ test('tool schemas: exact names the client expects', () => {
     'add_to_review', 'copy_notes', 'create_note', 'create_notebook', 'create_subject', 'duplicate_note',
     'find_duplicates', 'find_empty', 'group_into_new', 'list_due', 'list_pinned', 'list_trash', 'mark_reviewed',
     'move_note', 'move_notebook', 'move_notes', 'open_note', 'open_notebook', 'open_subject', 'open_view', 'pin_note',
-    'recent_notes', 'related_notes', 'remove_from_review', 'rename', 'restore_from_trash', 'search_notes', 'start_quiz',
+    'read_content', 'recent_notes', 'related_notes', 'remove_from_review', 'rename', 'restore_from_trash', 'search_notes', 'start_quiz',
     'suggest_next', 'summarise_recent', 'trash_note',
   ]);
-  assert.equal(agent.TOOLS.length, 31);
+  assert.equal(agent.TOOLS.length, 32);
   assert.ok(agent.TOOLS.every((t) => t.description.length <= 90), 'descriptions stay terse (tokens on every request)');
 });
 
