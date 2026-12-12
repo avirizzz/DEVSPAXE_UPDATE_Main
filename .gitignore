@@ -48,3 +48,7 @@ client/tests/e2e/output/
 .impeccable/
 client/.impeccable/
 TECH_AUDIT.md
+
+# Local run logs and e2e screenshot output
+logs/
+client/tests/e2e/output/
