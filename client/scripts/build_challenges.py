@@ -5,7 +5,7 @@
 
 Writes client/src/data/challenges/dsa.json and sysdesign.json (loaded lazily).
 
-DSA: data/questions_dataset.csv (616 problems with test cases). No pattern tags
+DSA: data/questions_dataset.csv, minus the ids in dsa_excluded.json. No pattern tags
 there, so each problem is classified by keywords (title weighs more than the
 description), with LeetCode topic tags (data/leetcode_questions.csv) used when a
 title matches. Order = the roadmap: rounds of 5 problems per pattern, in pattern order,
@@ -117,6 +117,9 @@ def build_dsa():
     # Patterns chosen by the app's model (server/scripts/classify-challenges.js); keywords are the fallback.
     ai_path = os.path.join(os.path.dirname(__file__), 'dsa_patterns.json')
     ai = json.load(open(ai_path)) if os.path.exists(ai_path) else {}
+    # Left out: their statements overlap closely with third-party problem text.
+    with open(os.path.join(os.path.dirname(__file__), 'dsa_excluded.json')) as h:
+        excluded = set(json.load(h))
     seen, items, titles = {}, [], {}
     with open(os.path.join(DATA, 'questions_dataset.csv'), newline='', encoding='utf-8') as h:
         rows = list(csv.DictReader(h))
@@ -144,6 +147,7 @@ def build_dsa():
             'params': list(tests[0]['in'].keys()),
             'tests': tests[:12],
         })
+    items = [x for x in items if x['id'] not in excluded]
     # The roadmap: within a pattern, Easy -> Medium -> Hard (shorter statements first).
     # Walk the patterns in order, taking a block of BLOCK from each, round after round:
     # round 1 = the easiest few of every pattern, later rounds climb in difficulty.

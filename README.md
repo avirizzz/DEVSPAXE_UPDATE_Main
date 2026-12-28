@@ -196,6 +196,7 @@ These are known and tracked; they are not hidden.
   The planned fix is one short-lived container per job, or a managed runner such as Judge0 or Piston. Details are in [server/README.md](server/README.md#known-limitation-this-is-not-a-full-per-submission-sandbox).
 - **One server instance.** The job queue is in memory, so the execution service can't scale horizontally yet.
 - **Collaboration is last-write-wins.** Two people editing the same note at once can overwrite each other.
+- **Challenge question sources aren't recorded.** The daily challenges are built from third-party datasets whose original sources and licences aren't documented here.
 - **Notes have no URLs.** Navigation is in React state, so a note can't be bookmarked and the back button doesn't move between notes.
 - **Public notes show the owner's email** as attribution.
 - **The app shell is desktop-first.**
