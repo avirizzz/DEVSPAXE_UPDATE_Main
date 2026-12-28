@@ -203,4 +203,10 @@ These are known and tracked; they are not hidden.
 
 ## License
 
-Copyright © 2026 Aviral Pratap. All rights reserved. This is proprietary software, not open source; see [LICENSE](LICENSE).
+Copyright © 2026 Aviral Pratap. All rights reserved. This is proprietary software, **not open source**; see [LICENSE](LICENSE).
+
+- You may read the code here.
+- If you are assessing the author (for example for a job or internship), you may also run an unmodified local copy for that assessment.
+- Copying, modifying, deploying, redistributing, submitting it as your own or as coursework, and using it for AI training are not permitted without written permission.
+
+Third-party libraries, datasets and question text remain under their owners' terms.

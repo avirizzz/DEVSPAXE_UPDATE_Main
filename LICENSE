@@ -1,15 +1,105 @@
+DEVSPAXE PROPRIETARY SOURCE-VIEWING LICENSE
+Version 1.0
+
 Copyright (c) 2026 Aviral Pratap. All rights reserved.
 
-This software and its source code are proprietary. They are made visible for
-viewing and evaluation only.
+THIS IS NOT AN OPEN SOURCE LICENSE. The source code is public so that it can be
+read and evaluated. Being public does not make it free to use.
 
-No licence is granted, expressly or by implication. Without prior written
-permission from the copyright holder you may not copy, modify, merge,
-publish, distribute, sublicense, sell, host, or deploy this software or any
-part of it, or use it to build a competing or derivative product.
+1. DEFINITIONS
+
+"Author" means Aviral Pratap.
+"Software" means the source code, documentation, designs, diagrams, user
+interface, prompts, database schema and other material in this repository that
+the Author owns, including every earlier and later version of it.
+"You" means any person or organisation that accesses the Software.
+
+2. THE ONLY THINGS YOU MAY DO
+
+2.1 You may read the Software on the platform where the Author published it.
+
+2.2 If You are assessing the Author for a job, internship, admission or award,
+    You may also make a temporary local copy and run it, unmodified and not
+    reachable by the public, solely for that assessment. You must delete the
+    copy when the assessment ends.
+
+No other permission is granted, whether expressly, by implication, by estoppel
+or otherwise. Anything not listed in this section is forbidden.
+
+3. WHAT YOU MAY NOT DO
+
+Without the Author's prior written permission, You may not:
+
+(a) copy, download, mirror or re-upload the Software or any part of it, except
+    as section 2.2 allows;
+(b) modify, translate, port, adapt or create derivative works from it;
+(c) publish, distribute, share, sublicense, sell, rent or lend it;
+(d) host, deploy or offer it, or anything derived from it, as a website,
+    application or service, whether paid or free;
+(e) use any of its code, design, prompts or schema in another product, project
+    or codebase, commercial or not;
+(f) use it to build or improve a competing or substantially similar product;
+(g) present it, or any part of it, as Your own work, including in a portfolio,
+    resume, job application, hackathon or competition;
+(h) submit it, or any part of it, as academic coursework, a project, a thesis
+    or an assignment;
+(i) use it to train, fine-tune, evaluate or build a dataset for any machine
+    learning or artificial intelligence system;
+(j) remove, hide or alter any copyright notice, this license or any other
+    statement of authorship;
+(k) use the name "DEVSPAXE", its logos or the Author's name to endorse,
+    promote or identify anything.
+
+4. PLATFORM TERMS
+
+Hosting platforms such as GitHub have terms that give the platform and its
+users certain limited rights, for example to view and fork a public repository
+on that platform. Those terms apply to the extent they require. A fork or copy
+made under them gives You no further right: You may not use, modify, deploy or
+redistribute it, on or off the platform, beyond what those terms require.
+
+5. THIRD-PARTY MATERIAL
+
+Libraries, datasets, question text and other material created by others remain
+the property of their owners and are governed by their own terms. The Author
+claims no ownership of them, and this license grants no rights in them.
+
+6. CONTRIBUTIONS
+
+The Author does not have to accept any contribution. If You submit code, text
+or other material to this repository, You assign to the Author all rights in
+it that can be assigned, and otherwise grant the Author a perpetual,
+irrevocable, worldwide, royalty-free, sublicensable license to use it for any
+purpose. You confirm that You have the right to do so.
+
+7. TERMINATION
+
+Any breach of this license ends Your permissions under section 2 immediately
+and automatically. You must then stop all use and destroy every copy You hold.
+Sections 3 to 11 continue to apply.
+
+8. ENFORCEMENT
+
+Unauthorised use infringes the Author's rights. The Author may seek takedown,
+injunctive relief, damages, an account of profits, and costs and legal fees to
+the extent the law allows. Delay in enforcing a right does not waive it.
+
+9. NO WARRANTY
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM,
-DAMAGES OR OTHER LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.
+IMPLIED, INCLUDING MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NON-INFRINGEMENT.
 
-Third-party libraries used by this project remain under their own licences.
+10. LIMITATION OF LIABILITY
+
+TO THE MAXIMUM EXTENT THE LAW ALLOWS, THE AUTHOR IS NOT LIABLE FOR ANY CLAIM,
+LOSS OR DAMAGE ARISING FROM THE SOFTWARE OR ITS USE.
+
+11. GENERAL
+
+This license is governed by the laws of India. If any part of it cannot be
+enforced, the rest stays in force. Nothing here limits a right that the law
+gives You and that cannot be excluded by agreement. Only the Author can grant
+exceptions, and only in writing.
+
+Permission requests: https://github.com/avirizzz
